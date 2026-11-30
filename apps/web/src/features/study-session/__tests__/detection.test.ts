@@ -72,18 +72,39 @@ describe("stepDetection — 유예에서 비집중으로", () => {
     expect(state.active).toBe("SLEEP");
   });
 
-  it("공부 흔적 없음은 3초면 유예, 10초면 자세 이탈 비집중이다", () => {
-    let state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 9000);
+  it("공부 흔적 없음은 15초면 유예, 끊김 없이 30초면 자세 이탈 비집중이다", () => {
+    let state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 14_000);
+    expect(state.grace).toBe(false);
+
+    state = hold(state, signals({ NO_EVIDENCE: true }), 15_000, 29_000);
     expect(state.grace).toBe(true);
     expect(state.active).toBeNull();
-    state = hold(state, signals({ NO_EVIDENCE: true }), 10_000, 10_000);
+
+    state = hold(state, signals({ NO_EVIDENCE: true }), 30_000, 30_000);
     expect(state.active).toBe("POSTURE");
   });
 
-  it("공부 흔적 없음이 잠깐 꺼져도 3초를 못 채우면 처음 켜진 때부터 10초에 확정한다", () => {
-    let state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 4000);
-    state = hold(state, signals({}), 5000, 6000);
-    state = hold(state, signals({ NO_EVIDENCE: true }), 7000, 10_000);
+  it("공부 흔적 없음이 15초를 못 채우고 끊기면 유예까지의 시간을 처음부터 다시 센다", () => {
+    let state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 14_000);
+    state = hold(state, signals({}), 15_000, 16_000);
+    state = hold(state, signals({ NO_EVIDENCE: true }), 17_000, 31_000);
+    expect(state.grace).toBe(false);
+
+    state = hold(state, signals({ NO_EVIDENCE: true }), 32_000, 32_000);
+    expect(state.grace).toBe(true);
+  });
+
+  it("공부 흔적 없음이 유예 중 한 번 끊기면 유예는 남고 확정까지 30초를 처음부터 다시 센다", () => {
+    let state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 20_000);
+    // 공부 흔적이 한 번 잡힌다. 복귀 3초를 못 채우므로 유예는 유지된다.
+    state = hold(state, signals({}), 21_000, 22_000);
+    expect(state.grace).toBe(true);
+
+    state = hold(state, signals({ NO_EVIDENCE: true }), 23_000, 52_000);
+    expect(state.grace).toBe(true);
+    expect(state.active).toBeNull();
+
+    state = hold(state, signals({ NO_EVIDENCE: true }), 53_000, 53_000);
     expect(state.active).toBe("POSTURE");
   });
 });
@@ -131,12 +152,25 @@ describe("stepDetection — 화면 조작 출처", () => {
     expect(state.active).toBe("DEVICE");
   });
 
-  it("화면 응시는 3초면 유예, 10초면 화면 응시 비집중이다", () => {
-    let state = hold(createDetectionState(T0), signals({ SCREEN_GAZE: true }), 0, 9000);
+  it("화면 응시는 15초면 유예, 끊김 없이 30초면 화면 응시 비집중이다", () => {
+    let state = hold(createDetectionState(T0), signals({ SCREEN_GAZE: true }), 0, 14_000);
+    expect(state.grace).toBe(false);
+
+    state = hold(state, signals({ SCREEN_GAZE: true }), 15_000, 29_000);
     expect(state.grace).toBe(true);
     expect(state.active).toBeNull();
 
-    state = hold(state, signals({ SCREEN_GAZE: true }), 10_000, 10_000);
+    state = hold(state, signals({ SCREEN_GAZE: true }), 30_000, 30_000);
+    expect(state.active).toBe("SCREEN");
+  });
+
+  it("화면 응시가 유예 중 한 번 끊기면 확정까지 30초를 처음부터 다시 센다", () => {
+    let state = hold(createDetectionState(T0), signals({ SCREEN_GAZE: true }), 0, 20_000);
+    state = hold(state, signals({}), 21_000, 22_000);
+    state = hold(state, signals({ SCREEN_GAZE: true }), 23_000, 52_000);
+    expect(state.active).toBeNull();
+
+    state = hold(state, signals({ SCREEN_GAZE: true }), 53_000, 53_000);
     expect(state.active).toBe("SCREEN");
   });
 
@@ -213,7 +247,7 @@ describe("stepDetection — 동시 다중 감지", () => {
       createDetectionState(T0),
       signals({ PHONE: true, SCREEN_GAZE: true }),
       0,
-      10_000,
+      30_000,
     );
     expect(phoneOverScreen.active).toBe("PHONE");
     const state = hold(
@@ -227,7 +261,7 @@ describe("stepDetection — 동시 다중 감지", () => {
 
   it("비집중이 확정되면 다른 출처가 유예 중이어도 유예로 표시하지 않는다", () => {
     let state = hold(createDetectionState(T0), signals({ AWAY: true }), 0, 10_000);
-    state = hold(state, signals({ AWAY: true, NO_EVIDENCE: true }), 11_000, 15_000);
+    state = hold(state, signals({ AWAY: true, NO_EVIDENCE: true }), 11_000, 30_000);
     expect(state.active).toBe("AWAY");
     expect(state.grace).toBe(false);
   });
@@ -242,15 +276,15 @@ describe("stepDetection — 비집중이 풀린 뒤 정착 시간", () => {
     return state;
   }
 
-  it("풀린 뒤 10초 동안은 공부 흔적 없음이 유예를 만들지 않고, 그 뒤 3초가 지나야 유예다", () => {
+  it("풀린 뒤 10초 동안은 공부 흔적 없음이 유예를 만들지 않고, 그 뒤 15초가 지나야 유예다", () => {
     const back = signals({ NO_EVIDENCE: true });
     let state = returnFromAway(back);
     expect(state.grace).toBe(false);
 
-    state = hold(state, back, 15_000, 26_000);
+    state = hold(state, back, 15_000, 38_000);
     expect(state.grace).toBe(false);
 
-    state = hold(state, back, 27_000, 27_000);
+    state = hold(state, back, 39_000, 39_000);
     expect(state.grace).toBe(true);
   });
 
@@ -278,49 +312,50 @@ describe("stepDetection — 비집중이 풀린 뒤 정착 시간", () => {
     expect(state.active).toBe("PHONE");
   });
 
-  it("돌아와 화면만 보면 정착 10초와 유예 3초 뒤 유예, 풀린 지 20초에 화면 응시 비집중이다", () => {
+  it("돌아와 화면만 보면 정착 10초와 유예 15초 뒤 유예, 풀린 지 40초에 화면 응시 비집중이다", () => {
     const back = signals({ SCREEN_GAZE: true });
     let state = returnFromAway(back);
-    state = hold(state, back, 15_000, 26_000);
+    state = hold(state, back, 15_000, 38_000);
     expect(state.grace).toBe(false);
 
-    state = hold(state, back, 27_000, 33_000);
+    // 돌아온 11초부터 신호가 이어졌어도 확정까지의 30초는 정착 시간이 끝난 24초부터 센다.
+    state = hold(state, back, 39_000, 53_000);
     expect(state.grace).toBe(true);
     expect(state.active).toBeNull();
 
-    state = hold(state, back, 34_000, 34_000);
+    state = hold(state, back, 54_000, 54_000);
     expect(state.active).toBe("SCREEN");
   });
 
-  it("비집중을 거치지 않은 공부 흔적 없음은 지금처럼 3초 뒤 유예다", () => {
-    const state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 3000);
+  it("비집중을 거치지 않은 공부 흔적 없음은 정착 시간 없이 15초 뒤 유예다", () => {
+    const state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 15_000);
     expect(state.grace).toBe(true);
   });
 });
 
 describe("stepDetection — 강한 공부 증거", () => {
   it("흔적 없음 유예 중에 강한 증거가 들어오면 그 순간 유예가 풀린다", () => {
-    let state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 5000);
+    let state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 15_000);
     expect(state.grace).toBe(true);
 
-    state = hold(state, signals({ WORKING: true }), 6000, 6000);
+    state = hold(state, signals({ WORKING: true }), 16_000, 16_000);
     expect(state.grace).toBe(false);
   });
 
   it("이미 확정된 화면 응시 비집중은 강한 증거로 풀리지 않고 복귀 3초를 기다린다", () => {
-    let state = hold(createDetectionState(T0), signals({ SCREEN_GAZE: true }), 0, 10_000);
+    let state = hold(createDetectionState(T0), signals({ SCREEN_GAZE: true }), 0, 30_000);
     expect(state.active).toBe("SCREEN");
 
-    state = hold(state, signals({ WORKING: true }), 11_000, 13_000);
+    state = hold(state, signals({ WORKING: true }), 31_000, 33_000);
     expect(state.active).toBe("SCREEN");
-    state = hold(state, signals({ WORKING: true }), 14_000, 14_000);
+    state = hold(state, signals({ WORKING: true }), 34_000, 34_000);
     expect(state.active).toBeNull();
   });
 
   it("이미 확정된 자세 이탈은 강한 증거로 풀리지 않는다", () => {
-    let state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 10_000);
+    let state = hold(createDetectionState(T0), signals({ NO_EVIDENCE: true }), 0, 30_000);
     expect(state.active).toBe("POSTURE");
-    state = hold(state, signals({ WORKING: true }), 11_000, 13_000);
+    state = hold(state, signals({ WORKING: true }), 31_000, 33_000);
     expect(state.active).toBe("POSTURE");
   });
 
