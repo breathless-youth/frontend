@@ -43,14 +43,16 @@ describe("useStudyRoomSession 유예", () => {
     act(() => {
       detector.emit({ source: "NO_EVIDENCE", active: true });
     });
-    await advance(3_000);
+    await advance(14_000);
+    expect(result.current.grace).toBe(false);
+    await advance(1_000);
     expect(result.current.grace).toBe(true);
     expect(result.current.sessionState).toEqual(FOCUS_STATE);
 
-    // 확정(신호가 켜지고 10초) 전까지는 유예다.
+    // 확정(신호가 끊김 없이 30초) 전까지는 유예다.
     await advance(5_000);
     expect(result.current.grace).toBe(true);
-    expect(result.current.focusSec).toBe(13);
+    expect(result.current.focusSec).toBe(25);
     expect(result.current.sessionEvents).toEqual([]);
   });
 
@@ -133,7 +135,7 @@ describe("useStudyRoomSession 일시정지·휴식에서 돌아오면 처음부�
     act(() => {
       detector.emit({ source: "SCREEN_GAZE", active: true });
     });
-    await advance(4_000);
+    await advance(16_000);
     expect(result.current.grace).toBe(true);
 
     act(() => {
@@ -149,12 +151,12 @@ describe("useStudyRoomSession 일시정지·휴식에서 돌아오면 처음부�
     expect(result.current.grace).toBe(false);
   });
 
-  it("재개 뒤에도 신호가 이어지면 유예부터 다시 거쳐 10초 뒤 비집중이 된다", async () => {
+  it("재개 뒤에도 신호가 이어지면 유예부터 다시 거쳐 30초 뒤 비집중이 된다", async () => {
     const { result, detector } = setup();
     act(() => {
       detector.emit({ source: "SCREEN_GAZE", active: true });
     });
-    await advance(4_000);
+    await advance(16_000);
     act(() => {
       result.current.pause("MANUAL");
     });
@@ -163,10 +165,12 @@ describe("useStudyRoomSession 일시정지·휴식에서 돌아오면 처음부�
       result.current.resume();
     });
 
-    await advance(4_000);
+    await advance(16_000);
     expect(result.current.grace).toBe(true);
     expect(result.current.sessionState).toEqual(FOCUS_STATE);
-    await advance(7_000);
+    await advance(13_000);
+    expect(result.current.sessionState).toEqual(FOCUS_STATE);
+    await advance(2_000);
     expect(result.current.sessionState).toEqual(distractionState("SCREEN"));
   });
 
