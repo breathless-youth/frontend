@@ -1,23 +1,16 @@
-import { Image, X } from "lucide-react";
+import { Image } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { SessionPageOpenScope } from "@/features/study-session/components/SessionPage";
 import { SpaceContent } from "@/features/timer-background/components/SessionSpacePage";
 import {
   SIMPLE_BACKGROUND_COLOR,
-  type TimerBackgroundSelection,
   useTimerBackground,
 } from "@/features/timer-background/timerBackground";
 import { PC_WATCH_VIEWPORT } from "@/features/timer-background/spaceFiles";
-import { commitTimerBackground, useSpaceApply } from "@/features/timer-background/useSpaceApply";
+import { useSpaceSelection } from "@/features/timer-background/useSpaceSelection";
 import type { WatcherControls } from "@/features/timer-background/watcher/useWatcher";
 import { useUserId } from "@/lib/userId";
 
@@ -44,10 +37,6 @@ const PC_SPACE_SURFACE = {
   "--session-simple-base": SIMPLE_BACKGROUND_COLOR,
 } as unknown as CSSProperties;
 
-// 월페이퍼와 같은 창 크기로 감시 파일을 받아 둔다.
-const commitPcSpace = (next: TimerBackgroundSelection) =>
-  commitTimerBackground(next, PC_WATCH_VIEWPORT);
-
 /**
  * 레일의 공간 버튼과 플라이아웃
  *
@@ -55,7 +44,7 @@ const commitPcSpace = (next: TimerBackgroundSelection) =>
  * 회원은 세션 화면과 같은 규칙으로 서버에도 저장하고 비회원은 기기에만 저장한다.
  * 포털 자리를 홈 상자로 받아 상자 기준으로 놓이고 끌어 옮기는 패널보다 위 층에 그린다.
  * 본문이 읽는 세션 변수를 앱 테마 변수로 채워, 홈 패널처럼 라이트에서는 밝게 다크에서는 어둡게 그린다.
- * 바깥을 눌러 닫으면 누른 곳에 포커스를 두고, Esc·닫기·다시 누르기로 닫으면 공간 버튼으로 돌려준다.
+ * 바깥을 눌러 닫으면 누른 곳에 포커스를 두고, Esc·뒤로 가기·다시 누르기로 닫으면 공간 버튼으로 돌려준다.
  * 공부시간 패널에서 시작한 누름과 포커스는 바깥으로 보지 않아, 공간을 고르며 패널을 옮기거나 써도 창이 남는다.
  * ponytail: 플라이아웃이 하나라 열림 상태를 여기 두고, 둘 이상이 되면 레일로 올려 하나만 열리게 한다.
  */
@@ -67,13 +56,14 @@ export function PcSpaceFlyout({
   /** 월페이퍼 감시 소리와 같은 음량 */
   watcher: Pick<WatcherControls, "level" | "setLevel" | "commitLevel" | "toggleMute">;
 }) {
-  const { t } = useTranslation(["study-session", "common"]);
+  const { t } = useTranslation("study-session");
   const [open, setOpen] = useState(false);
   const applied = useTimerBackground();
   const userId = useUserId();
   // 홈에 늘 붙어 있어 회원이면 홈을 열 때 서버 공간으로 맞추고, 고르면 서버에도 저장한다.
   // 그래서 세션이 서버의 옛 값으로 덮지 않는다.
-  const applySpace = useSpaceApply(userId, applied, commitPcSpace);
+  // 월페이퍼와 같은 창 크기로 감독 파일을 받아 둔다.
+  const { applySpace } = useSpaceSelection(userId, { viewport: PC_WATCH_VIEWPORT });
   return (
     <Dialog modal={false} open={open} onOpenChange={setOpen}>
       <DialogTrigger className={RAIL_BUTTON_CLASS}>
@@ -93,17 +83,7 @@ export function PcSpaceFlyout({
         // 레일(왼쪽 24 + 폭 88) 오른쪽 12px에서 시작해 상자 아래 16px까지 닿는다.
         className="absolute top-6 bottom-4 left-31 flex w-95 max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-xl border-0 bg-muted p-0 text-foreground shadow-sb-card sm:rounded-xl"
       >
-        <div className="flex h-13 shrink-0 items-center justify-between pr-1 pl-6">
-          <DialogTitle className="text-[17px] leading-5.25 font-bold tracking-normal text-foreground">
-            {t("space.title")}
-          </DialogTitle>
-          <DialogClose
-            aria-label={t("common:actions.close")}
-            className="flex size-11 items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:ring-(--state-focus) focus-visible:outline-none"
-          >
-            <X aria-hidden="true" className="size-5" />
-          </DialogClose>
-        </div>
+        {/* 제목·뒤로 가기·검색 머리는 본문이 그리고, 그 제목이 창 이름이 된다. */}
         <SessionPageOpenScope open={open}>
           <SpaceContent
             landscape={false}
@@ -114,6 +94,8 @@ export function PcSpaceFlyout({
             onVolumeChange={watcher.setLevel}
             onVolumeCommit={watcher.commitLevel}
             onToggleMute={watcher.toggleMute}
+            // 월페이퍼는 반복 공간 소리를 내지 않아 음량은 감독 공간에서만 쓴다.
+            loopSoundAvailable={false}
             surface="pc_home"
           />
         </SessionPageOpenScope>

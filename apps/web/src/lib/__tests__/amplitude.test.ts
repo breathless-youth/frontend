@@ -602,6 +602,46 @@ describe("setAcquisitionChannel", () => {
   });
 });
 
+describe("syncAppLocaleUserProperty", () => {
+  it("지금 화면 언어를 app_locale로 보내고, 언어가 바뀌면 다시 보낸다", async () => {
+    vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
+    const { initAmplitude, syncAppLocaleUserProperty } = await loadModule();
+    const { default: i18n } = await import("@/lib/i18n");
+    await i18n.changeLanguage("ko");
+    initAmplitude();
+
+    const stop = syncAppLocaleUserProperty();
+    await i18n.changeLanguage("ja");
+    stop();
+    await i18n.changeLanguage("ko");
+
+    const sets = mocks.identify.mock.calls.map(
+      ([sent]) => (sent as InstanceType<typeof mocks.FakeIdentify>).sets,
+    );
+    expect(sets).toEqual([[["app_locale", "ko"]], [["app_locale", "ja"]]]);
+  });
+});
+
+describe("syncAppLocaleUserProperty 사용자 번호", () => {
+  it("사용자 번호가 붙으면 그 사용자 앞으로 app_locale을 한 번 더 보낸다", async () => {
+    vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
+    const { initAmplitude, setAmplitudeUserId, syncAppLocaleUserProperty } = await loadModule();
+    const { default: i18n } = await import("@/lib/i18n");
+    await i18n.changeLanguage("en");
+    initAmplitude();
+
+    const stop = syncAppLocaleUserProperty();
+    setAmplitudeUserId(7);
+    stop();
+    await i18n.changeLanguage("ko");
+
+    const sets = mocks.identify.mock.calls.map(
+      ([sent]) => (sent as InstanceType<typeof mocks.FakeIdentify>).sets,
+    );
+    expect(sets).toEqual([[["app_locale", "en"]], [["app_locale", "en"]]]);
+  });
+});
+
 describe("setInstallAttributionUserProperties", () => {
   it("미초기화 상태에서는 아무것도 보내지 않는다", async () => {
     const { setInstallAttributionUserProperties } = await loadModule();
@@ -734,9 +774,44 @@ describe("공부 세션 이벤트", () => {
         ambient_sound_sec: 0,
         break_sec: 0,
         multi_timer: "none",
+        yawn_count: 0,
         measure_mode: "camera",
       },
       { time: expect.any(Number) },
+    );
+  });
+
+  it("세션 중 하품 횟수를 싣는다", async () => {
+    vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
+    const { initAmplitude, trackStudySessionEnded } = await loadModule();
+    initAmplitude();
+
+    trackStudySessionEnded({
+      roomType: "single",
+      studySec: 600,
+      focusSec: 600,
+      pauseSec: 0,
+      distractionSec: 0,
+      endReason: "MANUAL",
+      pauseTrigger: null,
+      willSubmit: true,
+      yawnCount: 3,
+    });
+
+    expect(mocks.track.mock.calls[0]?.[1]).toMatchObject({ yawn_count: 3 });
+  });
+
+  it("하품 하나가 끝나면 길이만 보낸다", async () => {
+    vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
+    const { initAmplitude, trackStudySessionYawned } = await loadModule();
+    initAmplitude();
+
+    trackStudySessionYawned({ startedAtMs: 1000, endedAtMs: 3500 });
+
+    expect(mocks.track).toHaveBeenCalledWith(
+      "study_session_yawned",
+      { duration_ms: 2500 },
+      { time: 3500 },
     );
   });
 
@@ -1510,14 +1585,17 @@ describe("세션 도움말 이벤트", () => {
     m.trackStudySessionHelpShown("auto", "single");
     m.trackStudySessionHelpStepViewed({
       step: 1,
-      stepId: "away",
+      stepId: "grace",
       trigger: "auto",
       roomType: "single",
     });
-    m.trackStudySessionHelpCompleted("menu", "single");
+    m.trackStudySessionHelpCompleted("menu", "single", {
+      cta: "close",
+      timelapseEnabled: null,
+    });
     m.trackStudySessionHelpDismissed({
-      step: 4,
-      stepId: "simple",
+      step: 3,
+      stepId: "ready",
       trigger: "menu",
       roomType: "single",
       reason: "escape",
@@ -1526,46 +1604,68 @@ describe("세션 도움말 이벤트", () => {
     expect(mocks.track).not.toHaveBeenCalled();
   });
 
-  it("노출·단계·완료·닫기를 단계 id와 도움말 판(3)을 담아 보낸다", async () => {
+  it("노출·단계·완료·닫기를 단계 id와 도움말 판(4)을 담아 보낸다", async () => {
     vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
     const m = await loadModule();
     m.initAmplitude();
 
     m.trackStudySessionHelpShown("auto", "single");
     m.trackStudySessionHelpStepViewed({
-      step: 3,
-      stepId: "measuring",
-      trigger: "menu",
+      step: 2,
+      stepId: "distract",
+      trigger: "auto",
       roomType: "single",
     });
-    m.trackStudySessionHelpCompleted("menu", "single");
+    m.trackStudySessionHelpCompleted("auto", "single", {
+      cta: "start",
+      timelapseEnabled: false,
+    });
+    m.trackStudySessionHelpCompleted("menu", "single", {
+      cta: "close",
+      timelapseEnabled: null,
+    });
     m.trackStudySessionHelpDismissed({
-      step: 2,
-      stepId: "away",
+      step: 3,
+      stepId: "ready",
       trigger: "auto",
       roomType: "single",
       reason: "escape",
     });
 
     expect(mocks.track.mock.calls).toEqual([
-      ["study_session_help_shown", { trigger: "auto", room_type: "single", help_version: 3 }],
+      ["study_session_help_shown", { trigger: "auto", room_type: "single", help_version: 4 }],
       [
         "study_session_help_step_viewed",
-        { step: 3, step_id: "measuring", trigger: "menu", room_type: "single", help_version: 3 },
+        { step: 2, step_id: "distract", trigger: "auto", room_type: "single", help_version: 4 },
       ],
       [
         "study_session_help_completed",
-        { trigger: "menu", cta: "start", room_type: "single", help_version: 3 },
+        {
+          trigger: "auto",
+          cta: "start",
+          timelapse_enabled: false,
+          room_type: "single",
+          help_version: 4,
+        },
+      ],
+      [
+        "study_session_help_completed",
+        {
+          trigger: "menu",
+          cta: "close",
+          room_type: "single",
+          help_version: 4,
+        },
       ],
       [
         "study_session_help_dismissed",
         {
-          step: 2,
-          step_id: "away",
+          step: 3,
+          step_id: "ready",
           trigger: "auto",
           room_type: "single",
           reason: "escape",
-          help_version: 3,
+          help_version: 4,
         },
       ],
     ]);
@@ -2148,41 +2248,46 @@ describe("인터뷰 모집 이벤트", () => {
   });
 });
 
-describe("AI 측정 만족도 이벤트", () => {
+describe("집중 도움 설문 이벤트", () => {
   it("미초기화 상태에서는 보내지 않는다", async () => {
     const m = await loadModule();
-    m.trackMeasurementFeedbackShown({ roomType: "single", focusSec: 1200 });
-    m.trackMeasurementFeedbackRated({ roomType: "single", focusSec: 1200, rating: "good" });
-    m.trackMeasurementFeedbackReasonSelected({
+    m.trackFocusFeedbackShown({ roomType: "single", studySec: 1200 });
+    m.trackFocusFeedbackAnswered({ roomType: "single", studySec: 1200, impact: "helped" });
+    m.trackFocusFeedbackCommentSubmitted({
       roomType: "single",
-      focusSec: 1200,
-      rating: "bad",
-      reason: "under",
+      studySec: 1200,
+      impact: "hindered",
+      comment: "화면을 자주 보게 됐어요.",
     });
     expect(mocks.track).not.toHaveBeenCalled();
   });
 
-  it("노출·만족도·이유를 룸 종류·순공시간과 함께 보낸다", async () => {
+  it("노출·선택지·자유 응답을 새 이벤트로 보내고 총 공부 시간을 싣는다", async () => {
     vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
     const m = await loadModule();
     m.initAmplitude();
     mocks.track.mockClear();
 
-    m.trackMeasurementFeedbackShown({ roomType: "social", focusSec: 900 });
-    m.trackMeasurementFeedbackRated({ roomType: "social", focusSec: 900, rating: "meh" });
-    m.trackMeasurementFeedbackReasonSelected({
+    m.trackFocusFeedbackShown({ roomType: "social", studySec: 3600 });
+    m.trackFocusFeedbackAnswered({ roomType: "social", studySec: 3600, impact: "helped" });
+    m.trackFocusFeedbackCommentSubmitted({
       roomType: "social",
-      focusSec: 900,
-      rating: "meh",
-      reason: "missing_info",
+      studySec: 3600,
+      impact: "helped",
+      comment: "흐트러질 때 다시 집중할 수 있었어요.",
     });
 
     expect(mocks.track.mock.calls).toEqual([
-      ["measurement_feedback_shown", { room_type: "social", focus_sec: 900 }],
-      ["measurement_feedback_rated", { room_type: "social", focus_sec: 900, rating: "meh" }],
+      ["focus_feedback_shown", { room_type: "social", study_sec: 3600 }],
+      ["focus_feedback_answered", { room_type: "social", study_sec: 3600, impact: "helped" }],
       [
-        "measurement_feedback_reason_selected",
-        { room_type: "social", focus_sec: 900, rating: "meh", reason: "missing_info" },
+        "focus_feedback_comment_submitted",
+        {
+          room_type: "social",
+          study_sec: 3600,
+          impact: "helped",
+          comment: "흐트러질 때 다시 집중할 수 있었어요.",
+        },
       ],
     ]);
   });
@@ -2533,6 +2638,25 @@ describe("멀티 타이머 이벤트", () => {
     ]);
   });
 
+  it("스톱워치 시작에는 시간 설정값을 싣지 않는다", async () => {
+    vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
+    const m = await loadModule();
+    m.initAmplitude();
+
+    m.trackMultiTimerStarted({
+      kind: "stopwatch",
+      timerSec: 600,
+      focusMin: 25,
+      breakMin: 5,
+      soundOn: false,
+      fromPause: false,
+    });
+
+    expect(mocks.track.mock.calls).toEqual([
+      ["multi_timer_started", { kind: "stopwatch", sound_on: false, from_pause: false }],
+    ]);
+  });
+
   it("처음 시작할 때 이용 이력을 한 번만 남긴다", async () => {
     vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
     const m = await loadModule();
@@ -2811,7 +2935,7 @@ describe("세션 공간 이벤트", () => {
       kind: "space",
       source: "tile",
       tab: "video",
-      category: "watch",
+      category: "DYNAMIC",
       item: { itemCode: "SPACE_PROCTOR", videoMode: "WATCH" },
       surface: "pc_home",
     });
@@ -2839,7 +2963,7 @@ describe("세션 공간 이벤트", () => {
           kind: "space",
           source: "tile",
           tab: "video",
-          category: "watch",
+          category: "DYNAMIC",
           item_code: "SPACE_PROCTOR",
           video_mode: "WATCH",
           surface: "pc_home",
@@ -2856,6 +2980,36 @@ describe("세션 공간 이벤트", () => {
       ["session_space_volume_changed", { volume: 40 }],
       ["session_space_muted", { muted: false }],
     ]);
+  });
+});
+
+describe("공간 비집중 장면 이벤트", () => {
+  it("초기화 전에는 보내지 않는다", async () => {
+    const m = await loadModule();
+
+    m.trackSpaceDistractSceneEntered({ itemCode: "SPACE_RAIN", trigger: "PHONE" });
+    m.trackSpaceDistractSceneLeft({ itemCode: "SPACE_RAIN", durationSec: 12 });
+
+    expect(mocks.track).not.toHaveBeenCalled();
+  });
+
+  it("상품 코드와 원인, 머문 초만 토큰 값으로 싣는다", async () => {
+    vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
+    const m = await loadModule();
+    m.initAmplitude();
+
+    m.trackSpaceDistractSceneEntered({ itemCode: "SPACE_RAIN", trigger: "PHONE" });
+    m.trackSpaceDistractSceneLeft({ itemCode: "SPACE_RAIN", durationSec: 12 });
+
+    expect(mocks.track.mock.calls).toEqual([
+      ["space_distract_scene_entered", { item_code: "SPACE_RAIN", trigger: "PHONE" }],
+      ["space_distract_scene_left", { item_code: "SPACE_RAIN", duration_sec: 12 }],
+    ]);
+    for (const [, props] of mocks.track.mock.calls) {
+      for (const value of Object.values(props as Record<string, unknown>)) {
+        expect(String(value)).toMatch(ANALYTICS_PARAM_VALUE_PATTERN);
+      }
+    }
   });
 });
 

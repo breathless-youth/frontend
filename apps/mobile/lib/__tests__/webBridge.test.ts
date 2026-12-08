@@ -28,6 +28,16 @@ describe("parseToNativeMessage", () => {
         parseToNativeMessage(JSON.stringify({ type: "start-session", atMs: 5, measureMode })),
       ).toEqual({ type: "start-session", atMs: 5 });
   });
+  it("start-session의 가이드 끝 권한 표시는 later만 받고 모르는 값은 버린다", () => {
+    expect(
+      parseToNativeMessage(
+        JSON.stringify({ type: "start-session", atMs: 5, cameraPermission: "later" }),
+      ),
+    ).toEqual({ type: "start-session", atMs: 5, cameraPermission: "later" });
+    expect(
+      parseToNativeMessage(JSON.stringify({ type: "start-session", atMs: 5, cameraPermission: 1 })),
+    ).toEqual({ type: "start-session", atMs: 5 });
+  });
   it.each([
     "home-ready",
     "analytics-ready",
@@ -45,19 +55,22 @@ describe("parseToNativeMessage", () => {
     expect(parseToNativeMessage(`{"type":"${type}","atMs":5}`)).toEqual({ type, atMs: 5 });
   });
 
-  it.each(["app-lock-query", "app-lock-authorize", "app-lock-pick", "pick-profile-photo"] as const)(
-    "%s는 요청 id와 함께 파싱하고 id가 비었거나 없으면 버린다",
-    (type) => {
-      expect(parseToNativeMessage(`{"type":"${type}","id":"r1","atMs":5}`)).toEqual({
-        type,
-        id: "r1",
-        atMs: 5,
-      });
-      expect(parseToNativeMessage(`{"type":"${type}","id":"","atMs":5}`)).toBeNull();
-      expect(parseToNativeMessage(`{"type":"${type}","id":1,"atMs":5}`)).toBeNull();
-      expect(parseToNativeMessage(`{"type":"${type}","atMs":5}`)).toBeNull();
-    },
-  );
+  it.each([
+    "app-lock-query",
+    "app-lock-authorize",
+    "app-lock-pick",
+    "pick-profile-photo",
+    "pick-background-photo",
+  ] as const)("%s는 요청 id와 함께 파싱하고 id가 비었거나 없으면 버린다", (type) => {
+    expect(parseToNativeMessage(`{"type":"${type}","id":"r1","atMs":5}`)).toEqual({
+      type,
+      id: "r1",
+      atMs: 5,
+    });
+    expect(parseToNativeMessage(`{"type":"${type}","id":"","atMs":5}`)).toBeNull();
+    expect(parseToNativeMessage(`{"type":"${type}","id":1,"atMs":5}`)).toBeNull();
+    expect(parseToNativeMessage(`{"type":"${type}","atMs":5}`)).toBeNull();
+  });
 
   it("review-login은 요청 id와 아이디와 비밀번호를 파싱한다", () => {
     const message = { type: "review-login", id: "r1", loginId: "review", password: "pw", atMs: 5 };
@@ -219,6 +232,30 @@ describe("parseToNativeMessage", () => {
       atMs: 3,
     });
     expect(parseToNativeMessage('{"type":"haptic","style":"boom","atMs":3}')).toBeNull();
+  });
+
+  it("휴식 알림 예약 메시지를 파싱하고 빠진 값이 있으면 버린다", () => {
+    expect(
+      parseToNativeMessage(
+        '{"type":"schedule-rest-notification","id":"rest","fireAtMs":1000,"title":"5분 휴식이 끝났어요","body":"다시","atMs":3}',
+      ),
+    ).toEqual({
+      type: "schedule-rest-notification",
+      id: "rest",
+      fireAtMs: 1000,
+      title: "5분 휴식이 끝났어요",
+      body: "다시",
+      atMs: 3,
+    });
+    expect(
+      parseToNativeMessage(
+        '{"type":"schedule-rest-notification","id":"rest","fireAtMs":"soon","title":"t","body":"b","atMs":3}',
+      ),
+    ).toBeNull();
+    expect(
+      parseToNativeMessage('{"type":"cancel-rest-notification","id":"rest","atMs":3}'),
+    ).toEqual({ type: "cancel-rest-notification", id: "rest", atMs: 3 });
+    expect(parseToNativeMessage('{"type":"cancel-rest-notification","atMs":3}')).toBeNull();
   });
 
   it("haptic 메시지의 alert 세기를 받는다", () => {
@@ -403,6 +440,28 @@ describe("parseToNativeMessage", () => {
       type: "request-camera-gate",
       atMs: 1,
     });
+  });
+
+  it("싱글 세션 화면의 request-camera-gate는 방 종류와 과목을 싣고, 잘못된 과목만 버린다", () => {
+    expect(
+      parseToNativeMessage(
+        '{"type":"request-camera-gate","atMs":1,"roomType":"single","initialSubjectId":3}',
+      ),
+    ).toEqual({ type: "request-camera-gate", atMs: 1, roomType: "single", initialSubjectId: 3 });
+    for (const initialSubjectId of [0, -1, 1.5, "3"])
+      expect(
+        parseToNativeMessage(
+          JSON.stringify({
+            type: "request-camera-gate",
+            atMs: 1,
+            roomType: "single",
+            initialSubjectId,
+          }),
+        ),
+      ).toEqual({ type: "request-camera-gate", atMs: 1, roomType: "single" });
+    expect(
+      parseToNativeMessage('{"type":"request-camera-gate","atMs":1,"roomType":"social"}'),
+    ).toEqual({ type: "request-camera-gate", atMs: 1 });
   });
 
   it("request-push-permission을 파싱한다", () => {
@@ -1063,5 +1122,58 @@ describe("parseToNativeMessage: 앱 안 알림 누름", () => {
         }),
       ),
     ).toEqual({ type: "open-push-link", link: "/social", atMs: 1 });
+  });
+
+  describe("live-activity", () => {
+    const ok = {
+      type: "live-activity",
+      atMs: 1,
+      session: { mode: "timer", subject: "수학", state: "running", elapsedSec: 3 },
+    };
+    it("올바른 스냅샷을 받는다", () => {
+      expect(parseToNativeMessage(JSON.stringify(ok))).toEqual(ok);
+    });
+    it("session null을 받는다", () => {
+      expect(parseToNativeMessage(JSON.stringify({ ...ok, session: null }))).toEqual({
+        ...ok,
+        session: null,
+      });
+    });
+    it("과목 null을 받는다", () => {
+      const message = { ...ok, session: { ...ok.session, subject: null } };
+      expect(parseToNativeMessage(JSON.stringify(message))).toEqual(message);
+    });
+    it("딴짓 상태를 받는다", () => {
+      const message = { ...ok, session: { ...ok.session, mode: "camera", state: "distracted" } };
+      expect(parseToNativeMessage(JSON.stringify(message))).toEqual(message);
+    });
+    it("시각이 음수면 버린다", () => {
+      expect(parseToNativeMessage(JSON.stringify({ ...ok, atMs: -1 }))).toBeNull();
+    });
+    it("시각이 유한한 수가 아니면 버린다", () => {
+      // JSON에는 Infinity를 쓸 수 없어서 범위를 넘는 수로 Infinity를 만든다.
+      expect(
+        parseToNativeMessage(JSON.stringify(ok).replace('"atMs":1', '"atMs":1e999')),
+      ).toBeNull();
+    });
+    it("모르는 필드는 버리고 아는 필드만 넘긴다", () => {
+      const message = { ...ok, session: { ...ok.session, extra: 1 } };
+      expect(parseToNativeMessage(JSON.stringify(message))).toEqual(ok);
+    });
+    it.each([
+      ["모드", { mode: "video" }],
+      ["상태", { state: "ended" }],
+      ["시간 음수", { elapsedSec: -1 }],
+      ["시간 문자열", { elapsedSec: "3" }],
+      ["과목 숫자", { subject: 3 }],
+      ["과목 길이", { subject: "가".repeat(101) }],
+    ])("%s가 틀리면 버린다", (_, patch) => {
+      expect(
+        parseToNativeMessage(JSON.stringify({ ...ok, session: { ...ok.session, ...patch } })),
+      ).toBeNull();
+    });
+    it("session이 없으면 버린다", () => {
+      expect(parseToNativeMessage('{"type":"live-activity","atMs":1}')).toBeNull();
+    });
   });
 });

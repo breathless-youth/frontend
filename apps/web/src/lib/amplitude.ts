@@ -28,6 +28,7 @@ import type {
 
 import type { RoomVisibility } from "@/features/group-room/model/roomMenu";
 import type { MeasureMode } from "@/features/measure-mode/measureMode";
+import type { DistractionTrigger } from "@/features/study-session/sessionState";
 
 import { firebaseAnalyticsForwardPlugin } from "./firebaseAnalyticsBridge";
 import i18n from "./i18n";
@@ -251,6 +252,9 @@ async function addReplayPlugin(): Promise<void> {
   );
 }
 
+/** 화면 언어 동기화가 켜져 있을 때만 값이 있다. */
+let resendAppLocale: (() => void) | null = null;
+
 /**
  * 서버 user_id를 Amplitude user_id로 연결한다(2026-08-08 결정). 값은 네이티브가 브리지로
  * 넘겨 주는 `auth-token`의 userId이며(BY-528 이전에는 셸이 붙이던 `?userId=N`), DB 값과
@@ -271,6 +275,8 @@ export function setAmplitudeUserId(userId: number | null) {
   if (next === currentUserId) return;
   currentUserId = next;
   setUserId(next);
+  // 번호가 붙기 전에 보낸 화면 언어는 익명 기기 앞으로 갔을 수 있어, 이 사용자 앞으로 한 번 더 보낸다.
+  resendAppLocale?.();
 }
 
 /**
@@ -336,6 +342,23 @@ export function setDeviceLocaleUserProperties(locale: { timeZone?: string; regio
   if (Object.keys(properties).length > 0) setUserProperties(properties);
 }
 
+/**
+ * 화면 언어를 사용자 속성으로 남긴다
+ *
+ * Amplitude 기본 language는 기기 언어라, 설정에서 화면 언어를 바꾼 사람은 실제로 본 화면과 다르다.
+ * 언어별로 나눠 보는 실험은 이 값을 쓴다. 돌려주는 함수를 부르면 언어 변경을 더 따라가지 않는다.
+ */
+export function syncAppLocaleUserProperty(): () => void {
+  const send = (locale: string) => setUserProperties({ app_locale: locale });
+  send(i18n.language);
+  i18n.on("languageChanged", send);
+  resendAppLocale = () => send(i18n.language);
+  return () => {
+    i18n.off("languageChanged", send);
+    resendAppLocale = null;
+  };
+}
+
 /** 한 번 켜지면 되돌리지 않는 이력 속성. 같은 문서 안에서는 한 번만 보내 identify와 브리지 왕복을 줄인다. */
 const sentFlags = new Set<string>();
 function setFlagOnce(key: string) {
@@ -353,8 +376,8 @@ function setFlagOnce(key: string) {
  */
 export type StudyRoomType = "single" | "social";
 
-/** 한 세션 동안 한 번이라도 시작한 멀티 타이머 종류. */
-export type MultiTimerUse = "none" | "timer" | "pomodoro" | "both";
+/** 한 세션 동안 한 번이라도 시작한 멀티 타이머 종류. 두 종류 이상이면 `both`다. */
+export type MultiTimerUse = "none" | "timer" | "pomodoro" | "stopwatch" | "both";
 
 /** 세션 종료 사유 — `features/study-session`의 `SessionEndReason`을 평평하게 편 값. */
 export interface StudySessionEndedInput {
@@ -394,6 +417,8 @@ export interface StudySessionEndedInput {
   readonly breakSec?: number;
   /** 멀티 타이머가 없는 소셜룸은 생략하고, 생략은 none 으로 나간다. */
   readonly multiTimer?: MultiTimerUse;
+  /** 세션 중 하품 횟수. 하품을 재지 않는 소셜룸은 생략하고, 생략은 0 으로 나간다. */
+  readonly yawnCount?: number;
   /** 싱글룸 화면 표시 기록. 소셜룸은 생략하고 생략하면 키 자체를 싣지 않는다. */
   readonly display?: SessionDisplayEnd;
   /**
@@ -463,6 +488,7 @@ export function trackStudySessionEnded(input: StudySessionEndedInput) {
       ambient_sound_sec: Number(input.ambientSoundSec ?? 0),
       break_sec: Number(input.breakSec ?? 0),
       multi_timer: input.multiTimer ?? "none",
+      yawn_count: Number(input.yawnCount ?? 0),
       ...(input.display && {
         pip_sec: input.display.pipSec,
         expanded_sec: input.display.expandedSec,
@@ -497,6 +523,22 @@ export function trackStudySessionEnded(input: StudySessionEndedInput) {
       );
     }
   }
+}
+
+/**
+ * 세션 중 하품 하나가 끝났다. 싱글룸만 보낸다.
+ * 길이만 싣는다. 입 벌림 점수 같은 얼굴에서 나온 수치는 싣지 않는다.
+ */
+export function trackStudySessionYawned(yawn: {
+  readonly startedAtMs: number;
+  readonly endedAtMs: number;
+}) {
+  if (!initialized) return;
+  track(
+    "study_session_yawned",
+    { duration_ms: Math.round(yawn.endedAtMs - yawn.startedAtMs) },
+    { time: yawn.endedAtMs },
+  );
 }
 
 /**
@@ -1253,10 +1295,10 @@ export function trackStudyMeasureModeChanged(mode: MeasureMode, from: "home") {
 /**
  * 홈 시작 미션 단계 완료
  *
- * 1단계는 플래너에서 과목 만들기, 2단계는 공부 5분 완료다.
+ * 1단계는 플래너에서 과목 만들기, 2단계는 공부 5분 완료, 3단계는 첫 소품 구매다.
  * 서버가 완료를 저장한 뒤에만 보낸다.
  */
-export function trackHomeMissionStepCompleted(step: 1 | 2) {
+export function trackHomeMissionStepCompleted(step: 1 | 2 | 3) {
   if (!initialized) return;
   track("home_mission_step_completed", { step });
 }
@@ -1397,9 +1439,14 @@ export function trackSessionMoreMenuOpened() {
   track("session_more_menu_opened");
 }
 
-/** 싱글룸 더보기 메뉴에서 항목을 골랐다. */
+/**
+ * 싱글룸 더보기 메뉴에서 항목을 골랐다.
+ *
+ * `planner`는 세로 열이 있던 세션 화면의 항목이고, `background`·`stopwatch`·`timer`·`clock_view`는 v3 세션 화면의 항목이다.
+ */
 export function trackSessionMoreMenuItemSelected(input: {
-  readonly item: "flip_camera" | "planner" | "help";
+  readonly item:
+    "flip_camera" | "planner" | "help" | "background" | "stopwatch" | "timer" | "clock_view";
 }) {
   if (!initialized) return;
   track("session_more_menu_item_selected", { item: input.item });
@@ -1466,9 +1513,10 @@ export function trackSessionSpacePreviewOpened(input: {
  *
  * `kind`가 소스마다 다른 값이라 어떤 소스를 골랐는지 이것으로 구분하고, 내 사진은 몇 번째인지 나누지 않는다.
  * `source`는 타일을 바로 눌렀는지(tile), 미리보기의 `적용하기`인지(preview)다.
- * `category`는 고른 칩 코드다. 전체는 all, 감독은 watch, 나머지는 서버 분류 코드다.
+ * `category`는 고른 칩 코드다. 전체는 all, 나머지는 서버 분류 코드다(2026-11-24 BY-1391 전에는 감독 칩이 watch였다).
  * 서버 공간이면 `item_code`로 묶어 많이 적용된 공간 순위를 본다.
  * `surface`는 세션 공간 페이지에서 골랐는지 PC 홈 플라이아웃에서 골랐는지다.
+ * 설정의 타이머 배경 화면은 `surface` 없이 보낸다.
  */
 export function trackTimerBackgroundApplied(input: {
   readonly kind: SpaceKind;
@@ -1476,7 +1524,7 @@ export function trackTimerBackgroundApplied(input: {
   readonly tab: SpaceTab;
   readonly category: string;
   readonly item?: SpaceItemTrack;
-  readonly surface: SpaceSurface;
+  readonly surface?: SpaceSurface;
 }) {
   if (!initialized) return;
   track("timer_background_applied", {
@@ -1485,7 +1533,7 @@ export function trackTimerBackgroundApplied(input: {
     tab: input.tab,
     category: input.category,
     ...(input.item && { item_code: input.item.itemCode, video_mode: input.item.videoMode }),
-    surface: input.surface,
+    ...(input.surface && { surface: input.surface }),
   });
 }
 
@@ -1493,13 +1541,16 @@ export function trackTimerBackgroundApplied(input: {
  * 공간에 내 사진을 담았다
  *
  * `count`는 담은 뒤의 사진 수다.
- * 웹 파일 입력만 쓰므로 `source`는 file로 고정한다.
- * 앱 사진 선택기를 붙이면 같은 이벤트에 native가 더해져서 값 이름을 그쪽과 맞춘다.
+ * `source`는 웹 파일 입력(file)인지 앱 사진 선택기(native)인지이고, 세션 공간 페이지는 파일 입력만 써서 생략하면 file이다.
+ * 설정의 타이머 배경 화면은 앱 사진 선택기도 쓴다.
  * 사진 내용과 크기는 보내지 않는다.
  */
-export function trackTimerBackgroundPhotoAdded(input: { readonly count: number }) {
+export function trackTimerBackgroundPhotoAdded(input: {
+  readonly count: number;
+  readonly source?: "native" | "file";
+}) {
   if (!initialized) return;
-  track("timer_background_photo_added", { count: input.count, source: "file" });
+  track("timer_background_photo_added", { count: input.count, source: input.source ?? "file" });
 }
 
 /** 내 사진을 삭제했다. `count`는 삭제한 뒤의 사진 수이고 `wasSelected`는 적용 중인 공간이었는지다. */
@@ -1536,6 +1587,37 @@ export function trackSessionSpaceVolumeChanged(input: { readonly volume: number 
 export function trackSessionSpaceMuted(input: { readonly muted: boolean }) {
   if (!initialized) return;
   track("session_space_muted", { muted: input.muted });
+}
+
+/**
+ * 반복 영상 공간이 비집중 장면으로 바뀌었다
+ *
+ * 비집중 장면이 있는 공간에서 장면이 실제로 바뀔 때만 보낸다.
+ * `trigger`는 바뀌는 순간의 비집중 원인이다.
+ */
+export function trackSpaceDistractSceneEntered(input: {
+  readonly itemCode: string;
+  readonly trigger: DistractionTrigger;
+}) {
+  if (!initialized) return;
+  track("space_distract_scene_entered", { item_code: input.itemCode, trigger: input.trigger });
+}
+
+/**
+ * 비집중 장면에서 집중 장면으로 돌아왔다
+ *
+ * 비집중 장면인 채로 공부가 끝나도 보내서 들어간 횟수와 떠난 횟수가 맞는다.
+ * `duration_sec`은 비집중 장면에 머문 초다.
+ */
+export function trackSpaceDistractSceneLeft(input: {
+  readonly itemCode: string;
+  readonly durationSec: number;
+}) {
+  if (!initialized) return;
+  track("space_distract_scene_left", {
+    item_code: input.itemCode,
+    duration_sec: input.durationSec,
+  });
 }
 
 /** 싱글룸 입장 카메라 확인 창의 답. `카메라 켜기`는 camera, `심플 모드로 시작`과 Escape는 simple이다. */
@@ -1592,20 +1674,20 @@ export function trackStudySessionFaceMaskEmojiSelected(input: {
   });
 }
 
-/** 세션 도움말을 연 경로. 세션 진입 때 저절로 뜬 것(auto)과 더보기의 도움말 보기(menu)다. */
+/** 세션 도움말을 연 경로. 처음 보는 계정의 새 세션 카운트다운 앞에 저절로 뜬 것(auto)과 더보기의 도움말 보기(menu)다. */
 export type SessionHelpTrigger = "auto" | "menu";
 
 /** 세션 도움말 단계 id. 단계 번호와 달리 순서가 바뀌어도 뜻이 같다. */
-export type SessionHelpStepId = "welcome" | "away" | "measuring" | "simple" | "finish";
+export type SessionHelpStepId = "welcome" | "grace" | "distract" | "simple" | "ready" | "start";
 
 /**
  * 세션 도움말 판
  *
- * 2는 심플 모드로 시작하는 5단계 판이다.
- * 3은 일반 모드 화면 위 말풍선 5단계 판이다.
- * 이 속성이 없는 6단계 판과 단계 번호의 뜻이 달라 콘솔 차트는 이 값으로 거른다.
+ * 4는 카운트다운 앞 가짜 세션 화면 위 여섯 장 판이다(welcome → grace → distract → simple → ready → start).
+ * 2는 세션 앞 가이드 화면의 5단계 판, 3은 dev의 마스코트 코치마크 판이다.
+ * 판마다 단계 번호의 뜻이 달라 콘솔 차트는 이 값으로 거른다.
  */
-const SESSION_HELP_VERSION = 3;
+const SESSION_HELP_VERSION = 4;
 
 /**
  * 세션 도움말 노출
@@ -1649,17 +1731,23 @@ export function trackStudySessionHelpStepViewed(input: {
  * 세션 도움말을 마지막 단계까지 본 것
  *
  * 앱 종료나 세션 이탈로 끝내지 못한 노출은 완료도 중단도 보내지 않아 다음 세션의 재노출로 센다.
- * `cta`는 마지막 단계에서 누른 버튼이다. `later`는 `나중에 하기`라 세션이 시작되지 않는다.
+ * `cta`는 마지막 장에서 누른 버튼이다. `start`는 `공부 시작하기`(카운트다운 시작),
+ * `close`는 메뉴로 다시 본 도움말의 `닫기`다. `timelapse_enabled`는 마지막 장의 타임랩스 스위치 값이다.
+ * 메뉴로 연 도움말에는 스위치가 없어 `timelapse_enabled`를 싣지 않는다.
  */
 export function trackStudySessionHelpCompleted(
   trigger: SessionHelpTrigger,
   roomType: StudyRoomType,
-  cta: "start" | "later" = "start",
+  result: {
+    readonly cta: "start" | "close";
+    readonly timelapseEnabled: boolean | null;
+  },
 ) {
   if (!initialized) return;
   track("study_session_help_completed", {
     trigger,
-    cta,
+    cta: result.cta,
+    ...(result.timelapseEnabled === null ? {} : { timelapse_enabled: result.timelapseEnabled }),
     room_type: roomType,
     help_version: SESSION_HELP_VERSION,
   });
@@ -1936,6 +2024,7 @@ export function trackRecordsSessionExpanded(input: { readonly expanded: boolean 
 export function trackSettingsRowPressed(
   row:
     | "profile"
+    | "timer_background"
     | "points_history"
     | "timelapse"
     | "app_lock"
@@ -1964,6 +2053,38 @@ export type TimelapseSettingEventKey =
   | "focus_rate"
   | "dday"
   | "streak";
+
+/**
+ * 일시정지 휴식 알림 고르기 이벤트
+ *
+ * 휴식 화면의 말풍선에서 알림 시간을 고를 때 보낸다. `알림 없음`은 `minutes: null`이다.
+ */
+export function trackSessionRestAlarmSet(input: { readonly minutes: number | null }) {
+  if (!initialized) return;
+  track("session_rest_alarm_set", { minutes: input.minutes });
+}
+
+/**
+ * 일시정지 휴식 알림이 울린 이벤트
+ *
+ * `in_app`은 앱이 앞에 있을 때 소리·진동으로 울린 경우다.
+ * 앱을 나가 있는 동안 지난 알림은 웹이 직접 알 수 없어 돌아왔을 때 `os`로 남긴다.
+ * `os`는 추정이다. 알림 권한과 화면 숨김으로 판단할 뿐, 알림 채널 차단 등으로 OS 알림이 실제로 떴는지는 모른다.
+ */
+export function trackSessionRestAlarmFired(input: { readonly channel: "in_app" | "os" }) {
+  if (!initialized) return;
+  track("session_rest_alarm_fired", { channel: input.channel });
+}
+
+/**
+ * 공부 화면 시계 보기 형식 바꾸기 이벤트
+ *
+ * 더보기 메뉴에서 순공 보기와 공부 시간 보기를 바꿀 때 보낸다. `view`는 바꾼 뒤의 값이다.
+ */
+export function trackSessionClockViewChanged(input: { readonly view: "focus" | "study" }) {
+  if (!initialized) return;
+  track("session_clock_view_changed", { view: input.view });
+}
 
 /** 설정 › 타임랩스에서 바꾼 항목과 바뀐 뒤의 값. 비율은 `9:16`·`16:9`, 가림 이모지는 이모지 id, 나머지는 켜짐 여부다. */
 export function trackTimelapseSettingChanged(input: {
@@ -2040,49 +2161,47 @@ export function trackInterviewDismissed(params: {
   track("interview_dismissed", params);
 }
 
-/** 결과 화면 AI 측정 만족도 카드의 선택지. lib가 features를 참조하지 않도록 같은 리터럴을 여기 둔다. */
-export type MeasurementFeedbackRating = "good" | "meh" | "bad";
-export type MeasurementFeedbackReason = "under" | "over" | "unclear" | "missing_info";
+export type FocusFeedbackImpact = "helped" | "hindered";
 
-interface MeasurementFeedbackContext {
+interface FocusFeedbackContext {
   readonly roomType: StudyRoomType;
-  readonly focusSec: number;
+  readonly studySec: number;
 }
 
-/** AI 측정 만족도 카드가 결과 화면에 보인 순간. 응답률의 분모다. */
-export function trackMeasurementFeedbackShown(input: MeasurementFeedbackContext) {
+/** 집중 도움 설문이 결과 화면에 표시될 때 보낸다. */
+export function trackFocusFeedbackShown(input: FocusFeedbackContext) {
   if (!initialized) return;
-  track("measurement_feedback_shown", {
+  track("focus_feedback_shown", {
     room_type: input.roomType,
-    focus_sec: Number(input.focusSec),
+    study_sec: input.studySec,
   });
 }
 
-/** 만족도 선택. 다시 고르면 고를 때마다 보낸다. */
-export function trackMeasurementFeedbackRated(
-  input: MeasurementFeedbackContext & { readonly rating: MeasurementFeedbackRating },
+/** 사용자가 집중에 미친 영향을 선택하면 바로 기록한다. */
+export function trackFocusFeedbackAnswered(
+  input: FocusFeedbackContext & { readonly impact: FocusFeedbackImpact },
 ) {
   if (!initialized) return;
-  track("measurement_feedback_rated", {
+  track("focus_feedback_answered", {
     room_type: input.roomType,
-    focus_sec: Number(input.focusSec),
-    rating: input.rating,
+    study_sec: input.studySec,
+    impact: input.impact,
   });
 }
 
-/** 보통이에요·아쉬워요 뒤에 고른 이유 */
-export function trackMeasurementFeedbackReasonSelected(
-  input: MeasurementFeedbackContext & {
-    readonly rating: MeasurementFeedbackRating;
-    readonly reason: MeasurementFeedbackReason;
+/** 자유 응답을 직접 제출할 때만 보낸다. */
+export function trackFocusFeedbackCommentSubmitted(
+  input: FocusFeedbackContext & {
+    readonly impact: FocusFeedbackImpact;
+    readonly comment: string;
   },
 ) {
   if (!initialized) return;
-  track("measurement_feedback_reason_selected", {
+  track("focus_feedback_comment_submitted", {
     room_type: input.roomType,
-    focus_sec: Number(input.focusSec),
-    rating: input.rating,
-    reason: input.reason,
+    study_sec: input.studySec,
+    impact: input.impact,
+    comment: input.comment,
   });
 }
 
@@ -2482,7 +2601,7 @@ export function trackAmbientSoundDuckToggled(enabled: boolean, roomType: StudyRo
  * 세션 단위 사용 여부는 `trackStudySessionEnded`의 `multi_timer`가 싣는다.
  */
 
-type MultiTimerKind = "timer" | "pomodoro";
+type MultiTimerKind = "timer" | "pomodoro" | "stopwatch";
 type PomodoroPhase = "focus" | "break";
 
 /**
@@ -2512,9 +2631,8 @@ export function trackMultiTimerStarted(input: {
   if (!initialized) return;
   track("multi_timer_started", {
     kind: input.kind,
-    ...(input.kind === "timer"
-      ? { timer_sec: input.timerSec }
-      : { focus_min: input.focusMin, break_min: input.breakMin }),
+    ...(input.kind === "timer" && { timer_sec: input.timerSec }),
+    ...(input.kind === "pomodoro" && { focus_min: input.focusMin, break_min: input.breakMin }),
     sound_on: input.soundOn,
     from_pause: input.fromPause,
   });
@@ -2775,4 +2893,134 @@ export function trackPointsClaimed(claim: {
 }) {
   if (!initialized) return;
   track("points_claimed", { kind: claim.kind, points: claim.points });
+}
+
+/** 프리미엄 사전 신청 실험의 카드 자리. lib가 features를 참조하지 않도록 같은 리터럴을 여기 둔다. */
+export type PremiumFakeDoorPlacement = "RESULT" | "HOME" | "SESSION";
+
+/**
+ * 프리미엄 사전 신청 실험(BY-1392) 이벤트에 늘 싣는 속성
+ *
+ * 이메일과 자유 문자열은 어떤 이벤트에도 싣지 않는다. 속성은 이 타입의 값뿐이다.
+ */
+export interface PremiumFakeDoorEventBase {
+  readonly price: 2900 | 5900;
+  readonly placement: PremiumFakeDoorPlacement;
+}
+
+/** 화면에 보이는 기능 id. 서버 계약의 `expectedFeature` 값과 같다(서버가 받는 `SMART_NOTIFICATION`, `APP_LOCK`은 화면에서 뺐다). */
+export type PremiumFakeDoorFeature =
+  | "AI_PLANNER"
+  | "AI_REPORT"
+  | "GROUP_MATCHING"
+  | "PHONE_CALL"
+  | "TIMER_BACKGROUND"
+  | "CHARACTER_ITEMS";
+
+/** 카드 노출(사용자당 한 번), X로 닫기, 혜택 화면 진입 */
+export function trackPremiumFakeDoor(
+  action: "viewed" | "dismissed" | "opened",
+  base: PremiumFakeDoorEventBase,
+) {
+  if (!initialized) return;
+  track(`premium_fake_door_${action}`, { price: base.price, placement: base.placement });
+}
+
+/** "사전 신청하기"를 누른 순간. `from`은 혜택 화면 아래 버튼인지 기능 설명 시트의 버튼인지다. */
+export function trackPremiumFakeDoorApplyClicked(
+  base: PremiumFakeDoorEventBase,
+  from: "benefits" | "sheet",
+) {
+  if (!initialized) return;
+  track("premium_fake_door_apply_clicked", {
+    price: base.price,
+    placement: base.placement,
+    from,
+  });
+}
+
+/** 혜택 화면에서 기능 타일을 눌러 설명 시트를 연 순간. 열 때마다 보낸다. */
+export function trackPremiumFakeDoorFeatureViewed(
+  base: PremiumFakeDoorEventBase,
+  feature: PremiumFakeDoorFeature,
+) {
+  if (!initialized) return;
+  track("premium_fake_door_feature_viewed", {
+    price: base.price,
+    placement: base.placement,
+    feature,
+  });
+}
+
+/**
+ * 서버가 신청을 저장한(204) 뒤에만 보낸다.
+ *
+ * `age_group`은 2026-11-25부터 확인받은 값이 아니라 버튼 위 안내로 갈음한 `over14`다.
+ * 그 전 기록과 모양을 맞추려고 남기며 연령 집계에는 쓰지 않는다.
+ */
+export function trackPremiumFakeDoorApplied(
+  base: PremiumFakeDoorEventBase,
+  ageGroup: "over14" | "under14",
+) {
+  if (!initialized) return;
+  track("premium_fake_door_applied", {
+    price: base.price,
+    placement: base.placement,
+    age_group: ageGroup,
+  });
+}
+
+/** 완료 화면에서 가장 기대되는 기능을 고른 순간. feature는 서버 계약의 기능 id다. */
+export function trackPremiumFakeDoorFeatureSelected(
+  base: PremiumFakeDoorEventBase,
+  feature: PremiumFakeDoorFeature,
+) {
+  if (!initialized) return;
+  track("premium_fake_door_feature_selected", {
+    price: base.price,
+    placement: base.placement,
+    feature,
+  });
+}
+
+/** 배정된 가격을 사용자 속성으로 한 번 남긴다. 가격은 사용자 번호로 고정이라 바뀌지 않는다. */
+export function setPremiumFakeDoorPriceUserProperty(price: 2900 | 5900) {
+  if (!initialized) return;
+  const id = new Identify();
+  id.setOnce("premium_fd_price", price);
+  identify(id);
+}
+
+/** 세션 한 줄 배너 실험군. lib가 features를 참조하지 않도록 같은 리터럴을 여기 둔다. */
+export type SessionBannerGroupProperty = "exposed" | "control" | "not_eligible";
+
+/** 배너 문구 번호. 문구 글자는 싣지 않는다. */
+export type SessionBannerCopyId = 1 | 2 | 3;
+
+/** 처음 판정한 실험군을 사용자 속성으로 한 번 남긴다. 실험 기간 동안 다시 판정하지 않는다. */
+export function setSessionBannerGroupUserProperty(group: SessionBannerGroupProperty) {
+  if (!initialized) return;
+  const id = new Identify();
+  id.setOnce("session_banner_group", group);
+  identify(id);
+}
+
+/** 세션에서 배너가 처음 보였을 때 한 번 */
+export function trackSessionBannerShown(input: { copy: SessionBannerCopyId }) {
+  if (!initialized) return;
+  track("session_banner_shown", { copy: input.copy });
+}
+
+/** 배너가 보인 시간이 5분 쌓일 때마다. `sequence`는 그 세션에서 1부터 센다. */
+export function trackSessionBannerImpression(input: {
+  copy: SessionBannerCopyId;
+  sequence: number;
+}) {
+  if (!initialized) return;
+  track("session_banner_impression", { copy: input.copy, sequence: input.sequence });
+}
+
+export function trackSessionBannerClicked(input: { copy: SessionBannerCopyId }) {
+  if (!initialized) return;
+  track("session_banner_clicked", { copy: input.copy });
 }

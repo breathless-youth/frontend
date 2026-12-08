@@ -21,6 +21,7 @@ export const visionStub: VisionFocusDetector = {
   subscribeRuntimeFallback: () => () => {},
   subscribeFaceStatus: () => () => {},
   subscribeFaceSpot: () => () => {},
+  subscribeYawn: () => () => {},
   setPreviewOnly: () => {},
   preload: () => {},
   start: () => {},

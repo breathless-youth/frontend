@@ -62,6 +62,7 @@ export function HomeBandBlock({
 export function HomeStudyBlocks({
   band,
   stats,
+  wornAccessories,
   subjects,
   selectedSubjectId,
   completingMission = false,
@@ -83,7 +84,7 @@ export function HomeStudyBlocks({
         missionError={missionError}
         actions={actions}
       />
-      <HomeStudyCard stats={stats}>
+      <HomeStudyCard stats={stats} accessories={wornAccessories?.get("stopwatch")}>
         <HomeSubjectSelect
           subjects={subjects}
           subjectId={selectedSubjectId}
@@ -105,11 +106,15 @@ export function HomeStudyBlocks({
 }
 
 export function HomeV3Content(props: HomeV3ContentProps) {
-  const { timelapseCount, plannerTaskCount, appLockLabel, actions } = props;
+  const { timelapseCount, plannerTaskCount, appLockLabel, wornAccessories, actions } = props;
   return (
     <div className="home-v3-content flex flex-1 flex-col gap-3">
       <HomeStudyBlocks {...props} />
-      <HomePlannerShortcut plannerTaskCount={plannerTaskCount} onOpen={actions.openPlanner} />
+      <HomePlannerShortcut
+        plannerTaskCount={plannerTaskCount}
+        accessories={wornAccessories?.get("planner")}
+        onOpen={actions.openPlanner}
+      />
       <HomeUtilityShortcuts
         timelapseCount={timelapseCount}
         appLockLabel={appLockLabel}

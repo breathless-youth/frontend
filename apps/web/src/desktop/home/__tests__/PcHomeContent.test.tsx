@@ -74,7 +74,10 @@ const PHOTO = { bytes: new ArrayBuffer(1), width: 1, height: 1 };
 
 function props(): HomeV3ContentProps {
   return {
-    band: { status: "success", value: { kind: "mission", step: 1, ready: true, progress: 0 } },
+    band: {
+      status: "success",
+      value: { kind: "mission", step: 1, totalSteps: 3, ready: true, progress: 0 },
+    },
     stats: {
       status: "success",
       value: { studySeconds: 15512, focusSeconds: 13337, focusRate: 86 },

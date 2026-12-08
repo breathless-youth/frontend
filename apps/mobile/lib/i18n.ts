@@ -25,6 +25,12 @@ const ko = {
   "common.loading": "불러오는 중",
   "common.openSettings": "설정 열기",
 
+  "notification.restChannel": "휴식 알림",
+  "notification.exactAlarmTitle": "제시간에 알려 드릴까요?",
+  "notification.exactAlarmBody":
+    "휴식이 끝나는 시각에 정확히 알리려면 '알람 및 리마인더'를 허용해 주세요. 허용하지 않으면 알림이 몇 분 늦을 수 있어요.",
+  "notification.exactAlarmLater": "나중에",
+
   "webview.loadFailedTitle": "화면을 불러오지 못했어요",
   "webview.loadFailedBody": "네트워크 상태를 확인하고 다시 시도해 주세요.",
   "webview.loading": "화면을 불러오는 중",
@@ -51,6 +57,13 @@ const ko = {
 
   "appLock.shieldTitle": "지금은 공부에 집중하는 시간이에요",
   "appLock.shieldSubtitle": "포커스 메이커스 앱에서 공부를 끝내면 잠금이 풀려요",
+
+  "liveActivity.timerRunning": "자율 모드로 공부 중이에요",
+  "liveActivity.cameraRunning": "관리 모드로 공부 중이에요",
+  "liveActivity.paused": "잠시 휴식 중이에요\n돌아와서 이어서 공부해요",
+  "liveActivity.endedTitle": "여기까지 기록을 저장했어요",
+  "liveActivity.endedPause": "일시정지가 20분을 넘었어요",
+  "liveActivity.endedAway": "앱 밖에 2시간 넘게 있었어요",
 
   "appLockConsent.title": "방해 앱 잠금을 켜려면\n권한 두 가지가 필요해요",
   "appLockConsent.usageTitle": "사용정보 접근",
@@ -94,6 +107,12 @@ const en = {
   "common.loading": "Loading",
   "common.openSettings": "Open settings",
 
+  "notification.restChannel": "Break reminders",
+  "notification.exactAlarmTitle": "Get notified right on time?",
+  "notification.exactAlarmBody":
+    'To be notified exactly when your break ends, allow "Alarms & reminders". Otherwise, the notification may arrive a few minutes late.',
+  "notification.exactAlarmLater": "Not now",
+
   "webview.loadFailedTitle": "Couldn't load this screen",
   "webview.loadFailedBody": "Check your connection and try again.",
   "webview.loading": "Loading screen",
@@ -120,6 +139,13 @@ const en = {
 
   "appLock.shieldTitle": "It's time to focus on studying",
   "appLock.shieldSubtitle": "Finish studying in the FocusMakers app to unblock this app",
+
+  "liveActivity.timerRunning": "Studying in Self-guided Mode",
+  "liveActivity.cameraRunning": "Studying in Camera Mode",
+  "liveActivity.paused": "Taking a short break\nCome back to keep studying",
+  "liveActivity.endedTitle": "Your progress so far is saved",
+  "liveActivity.endedPause": "Paused for over 20 minutes",
+  "liveActivity.endedAway": "You were away from the app for over 2 hours",
 
   "appLockConsent.title": "App blocking needs\ntwo permissions",
   "appLockConsent.usageTitle": "Usage access",
@@ -163,6 +189,12 @@ const ja = {
   "common.loading": "読み込み中",
   "common.openSettings": "設定を開く",
 
+  "notification.restChannel": "休憩の通知",
+  "notification.exactAlarmTitle": "時間どおりに通知しますか？",
+  "notification.exactAlarmBody":
+    "休憩が終わる時刻に正確に通知するには「アラームとリマインダー」を許可してください。許可しないと、通知が数分遅れることがあります。",
+  "notification.exactAlarmLater": "あとで",
+
   "webview.loadFailedTitle": "画面を読み込めませんでした",
   "webview.loadFailedBody": "ネットワーク接続を確認して、もう一度お試しください。",
   "webview.loading": "画面を読み込み中",
@@ -190,6 +222,13 @@ const ja = {
 
   "appLock.shieldTitle": "今は勉強に集中する時間です",
   "appLock.shieldSubtitle": "FocusMakersアプリで勉強を終えると、このアプリのブロックが解除されます",
+
+  "liveActivity.timerRunning": "自主モードで勉強中です",
+  "liveActivity.cameraRunning": "カメラモードで勉強中です",
+  "liveActivity.paused": "ひと休み中です\n戻って勉強を続けましょう",
+  "liveActivity.endedTitle": "ここまでの記録を保存しました",
+  "liveActivity.endedPause": "一時停止が20分を超えました",
+  "liveActivity.endedAway": "アプリを2時間以上離れていました",
 
   "appLockConsent.title": "アプリブロックをオンにするには\n2つの権限が必要です",
   "appLockConsent.usageTitle": "使用状況へのアクセス",
@@ -234,6 +273,12 @@ const zhHant = {
   "common.loading": "載入中",
   "common.openSettings": "開啟設定",
 
+  "notification.restChannel": "休息提醒",
+  "notification.exactAlarmTitle": "要準時提醒你嗎？",
+  "notification.exactAlarmBody":
+    "若要在休息結束時準時提醒，請允許「鬧鐘和提醒」。若不允許，通知可能會晚幾分鐘。",
+  "notification.exactAlarmLater": "稍後",
+
   "webview.loadFailedTitle": "無法載入畫面",
   "webview.loadFailedBody": "請檢查網路連線，然後再試一次。",
   "webview.loading": "正在載入畫面",
@@ -258,6 +303,13 @@ const zhHant = {
 
   "appLock.shieldTitle": "現在是專心讀書的時間",
   "appLock.shieldSubtitle": "在 FocusMakers 完成讀書後，就會解除這個 App 的封鎖",
+
+  "liveActivity.timerRunning": "正在以自主模式讀書",
+  "liveActivity.cameraRunning": "正在以相機模式讀書",
+  "liveActivity.paused": "稍作休息中\n回來繼續讀書吧",
+  "liveActivity.endedTitle": "已儲存目前為止的紀錄",
+  "liveActivity.endedPause": "暫停超過 20 分鐘",
+  "liveActivity.endedAway": "離開 App 超過 2 小時",
 
   "appLockConsent.title": "若要開啟 App 封鎖，\n需要兩項權限",
   "appLockConsent.usageTitle": "使用情況存取權",

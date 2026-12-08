@@ -61,7 +61,10 @@ vi.mock("@/lib/amplitude", async (importOriginal) => ({
 
 function content(): HomeV3ContentProps {
   return {
-    band: { status: "success", value: { kind: "mission", step: 2, ready: false, progress: 0 } },
+    band: {
+      status: "success",
+      value: { kind: "mission", step: 2, totalSteps: 3, ready: false, progress: 0 },
+    },
     stats: {
       status: "success",
       value: { studySeconds: 15512, focusSeconds: 13337, focusRate: 86 },
@@ -403,7 +406,7 @@ describe("PcStudySession 카메라 창", () => {
     expect(
       screen.queryByRole("group", { name: i18n.t("desktop:session.camera.window") }),
     ).toBeNull();
-    expect(screen.queryByText(i18n.t("study-session:cameraPrompt.notice"))).toBeNull();
+    expect(screen.queryByText(i18n.t("desktop:session.cameraNotice"))).toBeNull();
   });
 });
 
@@ -444,7 +447,7 @@ describe("PcStudySession 가이드", () => {
     expect(
       screen.getByRole("button", { name: i18n.t("desktop:session.pause") }),
     ).toBeInTheDocument();
-    expect(screen.getByText(i18n.t("study-session:cameraPrompt.notice"))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t("desktop:session.cameraNotice"))).toBeInTheDocument();
     expect(sessionGuideState(7)).toBe("seen");
   });
 
@@ -467,7 +470,7 @@ describe("PcStudySession 가이드", () => {
     await userEvent.click(help);
     await screen.findByRole("dialog", { name: welcome() });
     await userEvent.click(
-      screen.getByRole("button", { name: i18n.t("study-session:help.finishLater") }),
+      screen.getByRole("button", { name: i18n.t("desktop:session.guide.finishLater") }),
     );
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

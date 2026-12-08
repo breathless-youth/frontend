@@ -43,7 +43,10 @@ vi.mock("@/features/timelapse/timelapseRecorder", async () => {
 
 function content(): HomeV3ContentProps {
   return {
-    band: { status: "success", value: { kind: "mission", step: 2, ready: false, progress: 0 } },
+    band: {
+      status: "success",
+      value: { kind: "mission", step: 2, totalSteps: 3, ready: false, progress: 0 },
+    },
     stats: { status: "success", value: { studySeconds: 0, focusSeconds: 0, focusRate: 0 } },
     subjects: { status: "success", value: [] },
     selectedSubjectId: null,

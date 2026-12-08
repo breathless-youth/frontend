@@ -226,7 +226,8 @@ function PcSessionScreen({
     // PC 웹캠은 늘 가로라 저장한 세로 비율로 찍으면 위아래가 잘린다.
     timelapseAspect: "16:9",
     notify: showToast,
-    onResult,
+    // PC 결과 창은 결과 설문을 띄우지 않아 설문 대상 여부는 넘기지 않는다.
+    onResult: (sessions, at) => onResult(sessions, at),
   });
   const openResult = (sessions: StudySessionResponse[]) => onResult(sessions, startedAtMs);
   const studying = phase.name === "studying";
@@ -410,7 +411,7 @@ function PcSessionScreen({
       </PcStudyPanel>
       {cameraOn && (
         <p className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-xs leading-4 text-white/55">
-          {t("cameraPrompt.notice")}
+          {t("desktop:session.cameraNotice")}
         </p>
       )}
       {cameraOn && (

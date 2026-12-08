@@ -1,3 +1,4 @@
+import { QueryClientProvider } from "@tanstack/react-query";
 import {
   type RefObject,
   useCallback,
@@ -14,78 +15,105 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import type { StudySessionResponse } from "@focusmakers/types";
 
 import { CtaToaster } from "@/components/ui/sonner";
-import { AmbientSoundButton } from "@/features/ambient-sound/components/AmbientSoundButton";
+import {
+  AmbientLinesIcon,
+  AmbientSoundButton,
+} from "@/features/ambient-sound/components/AmbientSoundButton";
 import { AmbientSoundSheet } from "@/features/ambient-sound/components/AmbientSoundSheet";
 import { useAmbientSound } from "@/features/ambient-sound/useAmbientSound";
-import { CameraOnConfirmDialog } from "@/features/live-room/components/CameraOnConfirmDialog";
-import { ClonedTrackPreview } from "@/features/live-room/components/ClonedTrackPreview";
-import { FaceMaskSearchingBadge } from "@/features/live-room/components/FaceMaskSearchingBadge";
-import {
-  FACE_MASK_EMOJIS,
-  faceMaskEmojiOf,
-  readFaceMaskEmojiId,
-  readFaceMaskOn,
-  writeFaceMaskEmojiId,
-  writeFaceMaskOn,
-} from "@/features/live-room/faceMaskSettings";
-import { useCameraPreviewAspect } from "@/features/live-room/useCameraPreviewAspect";
-import { ModeEntryButton } from "@/features/multi-timer/components/ModeEntryButton";
-import { MultiTimerScreen } from "@/features/multi-timer/components/MultiTimerScreen";
-import { PomodoroPanel } from "@/features/multi-timer/components/PomodoroPanel";
-import { TimerPanel } from "@/features/multi-timer/components/TimerPanel";
-import {
-  useModeHistoryHold,
-  useModeScreenLocks,
-  useSessionRotationRestore,
-} from "@/features/multi-timer/modeScreenLocks";
-import type { ModeKind } from "@/features/multi-timer/multiTimerMachine";
+import { useSessionRotationRestore } from "@/features/multi-timer/modeScreenLocks";
 import { useMultiTimer } from "@/features/multi-timer/useMultiTimer";
-import type { MultiTimerControls } from "@/features/multi-timer/useMultiTimer";
-import { AutoEndNotice } from "@/features/study-session/components/AutoEndNotice";
+import {
+  type RestAlarm,
+  SessionRestOverlay,
+} from "@/features/study-session/components/SessionRestOverlay";
+import { SessionTimerChip } from "@/features/study-session/components/SessionTimerChip";
+import { SessionTimerSheet } from "@/features/study-session/components/SessionTimerSheet";
+import { sessionCountdownSeconds } from "@/features/study-session/sessionCountdown";
+import { useSessionCountdown } from "@/features/study-session/useSessionCountdown";
+import { useSlideFromRect } from "@/features/study-session/useSlideFromRect";
 import { SessionResumeDialog } from "@/features/study-session/components/SessionResumeDialog";
+import { writeMeasureMode } from "@/features/measure-mode/measureMode";
+import { AutoEndNotice } from "@/features/study-session/components/AutoEndNotice";
 import { CameraPreviewSurface } from "@/features/study-session/components/CameraPreviewSurface";
-import { DevVisionFailureNotice } from "@/features/study-session/components/DevVisionFailureNotice";
 import { SessionConfirmDialog } from "@/features/study-session/components/SessionConfirmDialog";
+import { SessionClock } from "@/features/study-session/components/SessionClock";
 import {
   ExpandGlyph,
+  SESSION_BAR,
+  SESSION_BAR_MUTED,
   SessionExitButton,
   SessionPauseButton,
   ShrinkGlyph,
 } from "@/features/study-session/components/SessionControlButtons";
-import { SessionHelpScreen } from "@/features/study-session/components/SessionHelpScreen";
 import {
+  SessionHelpScreen,
+  type SessionHelpResult,
+} from "@/features/study-session/components/SessionHelpScreen";
+import {
+  SESSION_PILL_BUTTON,
   SessionMoreMenu,
-  SOLO_MORE_POSITION,
 } from "@/features/study-session/components/SessionMoreMenu";
 import { SessionPage } from "@/features/study-session/components/SessionPage";
-import {
-  SESSION_SIDE_POSITION,
-  SessionSideActions,
-} from "@/features/study-session/components/SessionSideActions";
-import { SessionStatusLine } from "@/features/study-session/components/SessionStatusLine";
+import type { SessionStatusPillState } from "@/features/study-session/components/SessionStatusPill";
 import {
   SessionPageHeaderTime,
   SessionPageTimer,
-  SessionTimer,
 } from "@/features/study-session/components/SessionTimer";
-import type { SessionStatusPillState } from "@/features/study-session/components/SessionTimer";
 import { SimpleModeSurface } from "@/features/study-session/components/SimpleModeSurface";
+import { CAMERA_EXPAND_TIMING, cameraBoxFrames } from "@/features/study-session/cameraExpandMotion";
+import { SessionSpacePage } from "@/features/timer-background/components/SessionSpacePage";
+import { spaceKey } from "@/features/timer-background/spaceCatalog";
+import { DistractSpace, ImageSpace, LoopVideoSpace } from "@/features/timer-background/SpaceLayers";
+import { useDistractScene } from "@/features/timer-background/useDistractScene";
+import { useSpaceLoopSound } from "@/features/timer-background/useSpaceLoopSound";
+import { SIMPLE_BACKGROUND, spaceTrack } from "@/features/timer-background/timerBackground";
+import type { CameraView } from "@/features/study-session/displayUsage";
+import { useLiveActivityBridge } from "@/features/study-session/useLiveActivityBridge";
+import { useNativePortraitLock } from "@/lib/nativeBackGesture";
+import { useSpaceSelection } from "@/features/timer-background/useSpaceSelection";
+import { TimerBackgroundLayer } from "@/features/timer-background/TimerBackgroundLayer";
+import { WallpaperScrim } from "@/features/timer-background/WallpaperScrim";
+import { useWatcher } from "@/features/timer-background/watcher/useWatcher";
+import { WatcherBackground } from "@/features/timer-background/watcher/WatcherBackground";
+import {
+  timerBackgroundPhotoQuery,
+  type BackgroundPhotoView,
+} from "@/features/timer-background/timerBackgroundQueries";
 import { NoFocusEndNotice } from "@/features/study-session/components/NoFocusEndNotice";
 import { SessionSubjectPanel as SubjectPanel } from "@/features/study-session/components/SessionSubjectPanel";
-import { SubjectLabel } from "@/features/study-session/components/SubjectLabel";
+import { SessionSubjectHeader } from "@/features/study-session/components/SessionSubjectHeader";
 import { VisionPerfPanel } from "@/features/study-session/components/VisionPerfPanel";
 import { exitConfirmDescription, formatElapsed } from "@/features/study-session/formatDuration";
 import type { SessionState } from "@/features/study-session/sessionState";
-import { SESSION_HELP_STEPS, markSessionGuideSeen } from "@/features/study-session/sessionGuide";
-import { CAMERA_EXPAND_TIMING, cameraBoxFrames } from "@/features/study-session/cameraExpandMotion";
-import type { CameraView } from "@/features/study-session/displayUsage";
 import {
+  SESSION_HELP_STEPS,
+  markSessionGuideSeen,
+  sessionGuideState,
+} from "@/features/study-session/sessionGuide";
+import {
+  PIP_ABOVE_BANNER,
+  PIP_ABOVE_CHIP,
+  PIP_ABOVE_CHIP_AND_BANNER,
   PIP_ANCHOR,
-  PIP_RADIUS_PX,
   PIP_SIZE,
   SESSION_LAYER_INSET,
+  WALLPAPER_CLOCK_ABOVE_BANNER,
+  WALLPAPER_CLOCK_ANCHOR,
+  WALLPAPER_CLOCK_WIDE,
 } from "@/features/study-session/sessionLayout";
-import { MANUAL_END_REASON, statusLabelKey } from "@/features/study-session/sessionState";
+import { assignPremiumPrice } from "@/features/premium-fake-door/premiumFakeDoor";
+import { loadPremiumRecord } from "@/features/premium-fake-door/premiumFakeDoorStore";
+import { PremiumFakeDoorUserFlow } from "@/features/premium-fake-door/PremiumFakeDoorHost";
+import { canShowSessionBanner } from "@/features/session-banner/sessionBanner";
+import { SessionLineBanner } from "@/features/session-banner/SessionLineBanner";
+import { useBannerExposure } from "@/features/session-banner/useBannerExposure";
+import { useSessionBannerGroup } from "@/features/session-banner/useSessionBannerGroup";
+import {
+  MANUAL_END_REASON,
+  isSessionHeld,
+  statusLabelKey,
+} from "@/features/study-session/sessionState";
 import {
   clearSessionInvite,
   leaveSessionForInvite,
@@ -95,7 +123,6 @@ import { sessionGlowStyle, sessionSurfaceStyle } from "@/features/study-session/
 import { useRotationRepaintNudge } from "@/lib/rotationRepaint";
 import { showCtaToast } from "@/lib/toast";
 import { useGestureVideoPlaybackKick } from "@/lib/videoPlayback";
-import { useNativePortraitLock } from "@/lib/nativeBackGesture";
 import { useModalOverlayOpen } from "@/lib/nativeModalOverlay";
 import type { StudyRoomPhase } from "@/features/study-session/useStudyRoomSession";
 import { useSessionGate } from "@/features/study-session/useSessionGate";
@@ -106,92 +133,79 @@ import {
 import { useSessionHelpFunnel } from "@/features/study-session/useSessionHelpFunnel";
 import type { RestoredSession } from "@/features/study-session/restoreActiveSession";
 import type { SubjectSelection } from "@/features/study-session/subjectSegments";
-import { deriveSubjectTotals, liveSubjectTime } from "@/features/study-session/subjectSegments";
-import { writeMeasureMode } from "@/features/measure-mode/measureMode";
+import { deriveSubjectTotals } from "@/features/study-session/subjectSegments";
 import { hasTokenSource } from "@/lib/userId";
 import { queryClient } from "@/lib/queryClient";
 import { parseInitialSubject } from "@/features/study-session/useInitialSubject";
 import { InitialSubjectError } from "@/features/study-session/InitialSubjectError";
-import { loadSessionSubjects } from "@/features/study-session/loadSessionSubjects";
+import { loadSessionSubjects, loadTodayTotals } from "@/features/study-session/loadSessionSubjects";
+import type { TodayTotals } from "@/features/study-session/loadSessionSubjects";
+import {
+  readSessionClockView,
+  writeSessionClockView,
+} from "@/features/study-session/sessionClockView";
+import {
+  readSessionCameraExpanded,
+  readSessionSimpleMode,
+  writeSessionCameraExpanded,
+  writeSessionSimpleMode,
+} from "@/features/study-session/sessionScreenMode";
 import { useLandscapeLayout } from "@/features/study-session/useLandscapeLayout";
 import { useSubjects } from "@/features/study-session/useSubjects";
 import { useSessionOrientationAnalytics } from "@/features/study-session/useSessionOrientationAnalytics";
-import type { FaceSpot } from "@/features/study-session/vision/faceSpot";
-import { SessionSpacePage } from "@/features/timer-background/components/SessionSpacePage";
-import { SpaceButton } from "@/features/timer-background/components/SpaceButton";
-import { spaceKey } from "@/features/timer-background/spaceCatalog";
-import { ImageSpace, LoopVideoSpace } from "@/features/timer-background/SpaceLayers";
-import {
-  readTimerBackground,
-  SIMPLE_BACKGROUND,
-  spaceTrack,
-  type TimerBackgroundSelection,
-} from "@/features/timer-background/timerBackground";
-import { TimerBackgroundLayer } from "@/features/timer-background/TimerBackgroundLayer";
-import {
-  timerBackgroundPhotoQuery,
-  type BackgroundPhotoView,
-} from "@/features/timer-background/timerBackgroundQueries";
-import { commitTimerBackground, useSpaceApply } from "@/features/timer-background/useSpaceApply";
-import { WallpaperScrim } from "@/features/timer-background/WallpaperScrim";
-import { useWatcher } from "@/features/timer-background/watcher/useWatcher";
-import { WatcherBackground } from "@/features/timer-background/watcher/WatcherBackground";
-import type { CameraPromptChoice } from "@/lib/amplitude";
+import { loadTimelapseSettings } from "@/features/timelapse/timelapseSettings";
 import {
   stageStudyResultExit,
+  trackSessionClockViewChanged,
+  trackSessionNoticeConfirmed,
+  trackSessionSimpleModeToggled,
+  setPremiumFakeDoorPriceUserProperty,
+  trackPremiumFakeDoor,
+  trackSessionSpaceOpened,
   trackCameraPipExpanded,
   trackCameraPipShrunk,
   trackSessionMoreMenuItemSelected,
   trackSessionMoreMenuOpened,
-  trackSessionNoticeConfirmed,
-  trackSessionSideButtonPressed,
-  trackSessionSimpleModeToggled,
-  trackSessionSpaceOpened,
-  trackStudySessionCameraPromptAnswered,
-  trackStudySessionCameraPromptShown,
   trackStudySessionExitCancelled,
   trackStudySessionExitRequested,
-  trackStudySessionFaceMaskEmojiSelected,
-  trackStudySessionFaceMaskToggled,
   trackStudySessionHelpCompleted,
   trackStudySessionHelpDismissed,
   trackSubjectItemSelected,
   trackSubjectSheetClosed,
   trackSubjectSheetOpened,
 } from "@/lib/amplitude";
-import { postToNative } from "@/lib/bridge";
+import { isNativeBridgeAvailable, postToNative } from "@/lib/bridge";
+import { requestCameraGate } from "@/lib/nativeCameraGate";
+import { canRequestPushPermission, requestPushPermission } from "@/lib/nativePushPermission";
+import { hasRestNotification } from "@/lib/restNotificationCapability";
 import { haptic } from "@/lib/haptics";
+import { signalLaunchReady } from "@/lib/launchReady";
 import { prefersReducedMotion } from "@/lib/prefersReducedMotion";
 import { cn } from "@/lib/utils";
 import { prefetchResultPage } from "@/routes/lazyRoutes";
 
 /**
- * 세션 레이어의 세로/가로 배치
+ * 세션 레이어의 배치
  *
- * 세로는 flex 컬럼, 가로는 3열 그리드다. 방향은 `landscape-compact`(가로이면서 높이 30rem 미만)만 보고
- * 갈린다 — JS 방향 감지도, 방향 상태도 없다(`useStudyRoomSession`은 방향을 모른다).
+ * 위에서 아래로 머리 줄, 시간 묶음, 하단 바를 쌓는 flex 컬럼이다.
+ * 방향은 `landscape-compact`(가로이면서 높이 30rem 미만) 유틸리티만 보고 갈린다 — JS 방향 감지도, 방향 상태도 없다.
  * 회전해도 DOM 트리가 그대로여야 포커스와 진행 중인 세션이 살아남기 때문이다.
- * 그래서 가로 프레임을 별도 라우트·별도 컴포넌트로 만들지 않고 같은 자식들을 그리드 셀에 재배치하기만 한다.
  * 태블릿 가로는 세로 배치를 받는다.
  */
 const SESSION_LAYER_LAYOUT = [
   "pointer-events-none relative flex h-full w-full flex-col items-center",
-  "landscape-compact:grid landscape-compact:grid-cols-[1fr_auto_1fr] landscape-compact:grid-rows-[auto_1fr_auto_auto] landscape-compact:items-start",
   SESSION_LAYER_INSET,
 ].join(" ");
 
-/**
- * 심플 모드에서 숨기는 버튼의 전환
- *
- * 심플 모드는 일시정지 버튼, 측정 중인 과목 시간만 남기고 숫자에 집중하게 하는 화면이다.
- * 상태 줄은 화면에서 빠지고 화면 읽기 알림으로만 남는다.
- * 사라지는 동안에도 눌리지 않게 호출부가 `inert`를 함께 단다.
- */
-const SIMPLE_MODE_FADE =
-  "transition-[opacity,visibility] duration-200 motion-reduce:transition-none";
+/** 타임랩스가 찍히고 있음을 알리는 빨간 점. 작은 창 이름표와 확대 화면 필이 같이 쓴다. */
+const TIMELAPSE_DOT =
+  "size-1.5 shrink-0 rounded-full bg-(--session-control-exit-bg) shadow-[0_0_0_3px_rgba(255,255,255,0.08)]";
 
 /** 카메라를 줄일 때 확대 화면의 버튼·덮개가 사라지는 페이드. 줄이는 움직임보다 짧게 끝나 작은 창이 되기 전에 다 사라진다. */
 const CAMERA_CHROME_FADE = "transition-opacity duration-200 ease-out motion-reduce:transition-none";
+
+/** 작은 창 모서리(`rounded-lg`). 키우기·줄이기 움직임이 이 둥글기에서 시작하고 끝난다. */
+const PIP_RADIUS_PX = 8;
 
 /**
  * 열린 페이지를 표시하는 history 항목의 키
@@ -309,27 +323,29 @@ function useRotationPhase(): RotationPhase {
  * 세션 화면
  *
  * - 세션 상태(`sessionState`: FOCUS / DISTRACTION / PAUSE)
- *   상태 줄·타이머 색·하단 일시정지 버튼이 여기 반응한다.
+ *   시간 위 상태 문구·타이머 색·하단 일시정지 버튼이 여기 반응한다.
  * - 표시 모드(`simpleMode`: 프리뷰 / 심플) — "어떻게 보여줄 것인가".
- *   카메라 프리뷰 유무, 일시정지 말고 나머지 버튼의 숨김, 타이머 발광·세로 배치가 여기 반응한다.
+ *   카메라 창 유무와 시간 묶음의 자리가 여기 반응한다.
  *
  * 두 축은 서로를 리셋하지 않는다 — 심플 모드에서 일시정지했다가 다시 시작하면 심플 모드로
  * 돌아온다. 그래서 `simpleMode`는 `SessionState`에 넣지 않고 별도 토글로 둔다.
  */
-function RoomSessionScreen({
-  userId,
-  restored,
-  resumeAway,
-  invite,
-  initialSubjectId,
-}: {
+interface RoomSessionScreenProps {
   userId: number | null;
   restored: RestoredSession | null;
   /** 이어서 공부하기로 고른 복원이라 공백을 공부 구간으로 연다. */
   resumeAway: boolean;
   invite: string | null;
   initialSubjectId?: number;
-}) {
+}
+
+function RoomSessionScreen({
+  userId,
+  restored,
+  resumeAway,
+  invite,
+  initialSubjectId,
+}: RoomSessionScreenProps) {
   const { t } = useTranslation(["study-session", "common"]);
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -341,22 +357,41 @@ function RoomSessionScreen({
    * `replace: true`: 세션은 끝났다. 뒤로 가기로 이미 종료된 룸에 되돌아가면 타이머가 0부터
    * 다시 도는 새 세션이 시작돼 사용자에게 거짓이 된다 — 히스토리에서 룸을 치운다.
    */
-  const openResult = (sessions: StudySessionResponse[], startedAtMs: number) => {
+  const openResult = (
+    sessions: StudySessionResponse[],
+    startedAtMs: number,
+    focusFeaturesUsed: boolean,
+  ) => {
     // 쿼리(`?userId=N`)를 함께 넘긴다 — 결과 화면의 `확인`이 홈으로 되돌릴 때 같은 식별자가 필요하고,
     // 상대 이동은 검색 문자열을 자동으로 물려주지 않는다.
     navigate(
       { pathname: "result", search: searchParams.toString() },
       // 결과 화면이 이 세션의 타임랩스를 기기 시작 시각으로 찾는다.
-      { state: { sessions, startedAtMs }, replace: true },
+      {
+        state: { sessions, startedAtMs, focusFeaturesUsed },
+        replace: true,
+      },
     );
   };
   // 앱의 권한 거부 화면에서 카메라 없이 연 세션은 주소의 `measureMode=timer`로 온다.
   const timerFromUrl = searchParams.get("measureMode") === "timer";
+  /**
+   * 카메라 권한을 아직 묻지 않고 연 세션인가
+   *
+   * 첫 세션 가이드를 볼 사용자는 앱이 집중 시작에서 묻지 않고 `cameraPermission=later`로 연다.
+   * 가이드가 닫히면 그때 앱에 권한을 묻고, 허용될 때까지 카메라를 켜지 않고 카운트다운도 세지 않는다.
+   * 거부하면 앱이 이 화면을 권한 안내 화면으로 바꾼다.
+   * 카메라 없는 세션은 엔진이 붙들지 않고 아래에서도 기다리지 않는다.
+   */
+  const [cameraPermissionWaiting, setCameraPermissionWaiting] = useState(
+    () => restored === null && searchParams.get("cameraPermission") === "later",
+  );
   const {
     cameraOn,
     videoRef,
-    visionDetector,
     visionReady,
+    countdownSeconds,
+    focusFeatureUsage,
     ambientUsage,
     multiTimerUsage,
     displayUsage,
@@ -365,7 +400,9 @@ function RoomSessionScreen({
     startedAtMs,
     focusSec,
     studySec,
+    pausedSinceMs,
     sessionState,
+    grace,
     phase,
     endReason,
     cameraStream,
@@ -374,6 +411,7 @@ function RoomSessionScreen({
     subjectSegments,
     sessionEvents,
     selectSubject,
+    startStudying,
     pause,
     resume,
     startBreak,
@@ -389,10 +427,14 @@ function RoomSessionScreen({
     resumeAway,
     initialSubjectId,
     forceTimer: timerFromUrl,
+    countdownSeconds: sessionCountdownSeconds(),
+    holdCamera: cameraPermissionWaiting,
     devDetector: searchParams.get("detector"),
     notify: showCtaToast,
     onResult: openResult,
   });
+  // 권한 답을 기다리는 동안 카메라를 켜지 않고 카운트다운도 세지 않는다.
+  const cameraPermissionPending = cameraOn && cameraPermissionWaiting;
   // 거부 화면에서 카메라 없이 고른 기기는 다음 시작도 권한을 묻지 않게 저장한 방식을 바꾼다.
   // 이어받은 카메라 세션은 주소에 timer가 남아 있어도 카메라로 열리므로 저장한 방식을 바꾸지 않는다.
   useEffect(() => {
@@ -405,13 +447,29 @@ function RoomSessionScreen({
   useRotationRepaintNudge();
   // 가로 거치 모드 사용 여부 — 회전은 클릭이 아니라 autocapture가 못 본다.
   useSessionOrientationAnalytics("single");
+  // 처음 보는 계정의 새 세션은 카운트다운 앞에 도움말을 띄우고 닫을 때까지 세지 않는다.
+  // 이어받은 세션은 카운트다운이 없어 띄우지 않는다. 신원이 없으면 본 기록을 남길 곳이 없어 띄우지 않는다.
+  // 가이드는 카메라 감지를 설명해서 카메라 없는 모드에서는 띄우지 않고 봤다고 남기지도 않는다.
+  const [firstHelpOpen, setFirstHelpOpen] = useState(
+    () =>
+      cameraOn && countdownSeconds > 0 && userId !== null && sessionGuideState(userId) !== "seen",
+  );
+  /** 공부 시작 카운트다운의 남은 초. 다 세면 세션이 시작된다. */
+  const countdownLeft = useSessionCountdown(
+    countdownSeconds,
+    startStudying,
+    firstHelpOpen || cameraPermissionPending,
+  );
+  const counting = phase.name === "counting";
+  /** 카운트다운 숫자를 보이는가. 처음 도움말이 떠 있거나 권한 답을 기다리는 동안은 아직 세지 않아 숨긴다. */
+  const countdownShown = counting && !firstHelpOpen && !cameraPermissionPending;
   const ambient = useAmbientSound({
     sessionState,
     phase,
     usage: ambientUsage,
     roomType: "single",
   });
-  /** 세션 위에 열린 전체 페이지. 여럿이 동시에 열리지 않는다. */
+  /** 세션 위에 열린 전체 페이지. 둘은 동시에 열리지 않는다. */
   const [page, setPage] = useState<"subject" | "ambient" | "space" | null>(null);
   const studying = phase.name === "studying";
   // 세션이 끝나면 페이지는 공부 화면과 함께 사라진다. 사용자가 닫은 것이 아니라 닫힘 계측은 남기지 않는다.
@@ -427,27 +485,71 @@ function RoomSessionScreen({
     onResumeSession: resume,
     usage: multiTimerUsage,
   });
-  const modeOpen = multiTimer.mode !== null;
+  // 타이머 시간을 고르는 시트. 시작하면 닫히고 타이머는 하단 칩으로 계속 돈다.
+  const [timerSheetOpen, setTimerSheetOpen] = useState(false);
+  const timerSheetLandscape = useLandscapeLayout(timerSheetOpen);
+  // 시작 전(시간 고르는 중)이거나 끝나서 시작 전으로 돌아간 타이머는 칩으로 보이지 않는다.
+  // 스톱워치는 고를 시간이 없어 시작 전에도 칩으로 띄우고, 칩의 시작 버튼으로 흐르게 한다.
+  const timerChipVisible =
+    multiTimer.mode !== null &&
+    (multiTimer.mode.status !== "setup" || multiTimer.mode.kind === "stopwatch") &&
+    !timerSheetOpen;
   /**
-   * 모드를 끈 순간의 모습
+   * 타이머 시트 열기
    *
-   * 꺼진 모드는 남은 시간과 버튼 이름이 처음 값으로 돌아가서, 밀려 나가는 동안에는 끄기 직전 모습을 그린다.
-   * 세션이 끝나 꺼질 때는 모드 화면이 공부 화면과 함께 사라져 남길 모습이 없다.
+   * 돌던 타이머나 스톱워치는 시트를 열 때 끄지 않는다. 시트에서 시작을 눌러야 새 타이머로 바뀌고, 취소하면 그대로 돈다.
    */
-  const [closingMode, setClosingMode] = useState<MultiTimerControls | null>(null);
-  const modeView = modeOpen ? multiTimer : closingMode;
-  const modeKind: ModeKind = modeView?.mode?.kind ?? "timer";
-  useModeScreenLocks(modeOpen);
-  useModeHistoryHold(modeOpen);
+  const openTimer = () => {
+    if (multiTimer.mode === null) multiTimer.open("timer");
+    setTimerSheetOpen(true);
+  };
+  /**
+   * 타이머와 스톱워치는 동시에 하나만 돈다. 스톱워치를 켜면 돌던 타이머를 끈다.
+   * 고르자마자 흐르지 않고 00:00 칩에서 시작을 눌러야 흐른다.
+   */
+  const openStopwatch = () => {
+    if (multiTimer.mode !== null) multiTimer.close();
+    multiTimer.open("stopwatch");
+  };
   useSessionRotationRestore();
+  // 세션 화면이 처음 그려진 뒤에 앱이 덮개를 걷도록 알린다(`useLaunchReadyOutsideHome` 주석).
+  useEffect(() => {
+    signalLaunchReady();
+  }, []);
   // 배경음·과목 페이지의 포털 자리. `--session-*` 변수가 여기 주입돼 있어 body 로 나가면 색이 빠진다.
   const [sessionSurface, setSessionSurface] = useState<HTMLElement | null>(null);
   // 페이지를 닫은 뒤 포커스를 돌려줄 자리. Radix 는 Trigger 를 쓸 때만 스스로 되돌린다.
   const ambientButtonRef = useRef<HTMLButtonElement>(null);
-  const spaceButtonRef = useRef<HTMLButtonElement>(null);
-  const timerButtonRef = useRef<HTMLButtonElement>(null);
   // 과목 페이지를 연 요소와 연 시각. 닫을 때 포커스를 돌려주고 열려 있던 시간을 계측한다.
   const subjectOpenerRef = useRef<HTMLElement | null>(null);
+  const restPushAskedRef = useRef(false);
+  // 앱을 나가 있는 동안 OS 알림이 실제로 울릴 수 있는지는 알림 권한 답으로 안다. 모르면 앱 안에서 알린다.
+  const [restPushGranted, setRestPushGranted] = useState(false);
+
+  // 휴식 알림을 고르면 앱을 나가 있어도 울리도록 OS 알림을 함께 예약한다. 브라우저에서는 보낼 곳이 없어 앱 안 알림만 남는다.
+  const handleRestAlarmChange = (alarm: RestAlarm | null) => {
+    if (alarm === null) {
+      postToNative({
+        type: "cancel-rest-notification",
+        id: REST_NOTIFICATION_ID,
+        atMs: Date.now(),
+      });
+      return;
+    }
+    // 알림 권한은 처음 알림을 고를 때 한 번만 묻는다. 이미 답한 기기는 창 없이 저장된 답이 온다.
+    if (!restPushAskedRef.current && canRequestPushPermission()) {
+      restPushAskedRef.current = true;
+      void requestPushPermission().then((status) => setRestPushGranted(status === "granted"));
+    }
+    postToNative({
+      type: "schedule-rest-notification",
+      id: REST_NOTIFICATION_ID,
+      fireAtMs: alarm.fireAtMs,
+      title: t("rest.notificationTitle", { minutes: alarm.minutes }),
+      body: t("rest.notificationBody"),
+      atMs: Date.now(),
+    });
+  };
   const subjectOpenedAtRef = useRef(0);
   /**
    * 닫기를 요청한 까닭
@@ -474,237 +576,30 @@ function RoomSessionScreen({
     subjectsListRef.current = subjects.subjects;
   });
   // 심플 모드는 상태가 아니라 프레젠테이션 토글이다 — SessionState에 넣지 않는다.
-  // 첫 화면에 얼굴이 가득 비치는 부담을 덜려고 세션마다 심플 모드로 시작하고, 촬영 화면은 입장 확인 창에서 고른다.
-  // 카메라·감지·타이머는 표시 모드와 상관없이 입장 즉시 돈다.
-  const [simpleMode, setSimpleMode] = useState(true);
-  // 확인 창이 닫힌 뒤 초점을 돌려줄 자리. 심플 모드에서는 더보기 버튼이 inert라 초점을 받지 못한다.
-  const simpleToggleRef = useRef<HTMLButtonElement>(null);
-  // 더보기 메뉴는 열려도 앱 버튼을 숨기지 않아서 열린 동안 앱 버튼은 disabled로 누름을 막는다.
-  // 웹 버튼은 스스로 pointer-events-auto라 메뉴의 바깥 누름 차단이 닿지 않아서 inert로 막는다.
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
-  const pressStartedWithMenuOpenRef = useRef(false);
-  // 메뉴가 열린 동안 Radix가 body의 누름을 막아 누름 시작이 화면 버튼에 닿지 않으므로 문서에서 기록한다.
+  // 세션은 마지막으로 쓴 모드로 시작하고, 처음에는 기본 모드(내 카메라 작은 창)다. 바뀔 때마다 아래 효과가 기기에 저장한다.
+  // 카메라는 입장 확인 창 없이 바로 보이고, 카메라·감지·타이머는 표시 모드와 상관없이 입장 즉시 돈다.
+  const [simpleMode, setSimpleMode] = useState(readSessionSimpleMode);
   useEffect(() => {
-    if (!moreMenuOpen) {
-      return;
-    }
-    const markPressStart = () => {
-      pressStartedWithMenuOpenRef.current = true;
-    };
-    document.addEventListener("pointerdown", markPressStart, true);
-    return () => {
-      document.removeEventListener("pointerdown", markPressStart, true);
-    };
-  }, [moreMenuOpen]);
-  // 공간은 세션 안에서 바꿀 수 있어서 처음 한 번 읽고 이후에는 이 값이 원본이다.
-  const [space, setSpace] = useState(readTimerBackground);
-  const spacePhotoId = space.kind === "photo" ? space.photoId : null;
-  // 읽은 사진과 그 id. 읽는 중에는 id가 달라 사진이 없어도 지운 사진으로 보지 않는다.
-  const [loadedPhoto, setLoadedPhoto] = useState<{
-    id: string;
-    view: BackgroundPhotoView | null;
-  } | null>(null);
+    writeSessionSimpleMode(simpleMode);
+  }, [simpleMode]);
+  /** 심플 모드 전환 때 시간 묶음이 새 자리로 미끄러져 가게 한다. 누르기 직전 자리를 재 둔다(`useSlideFromRect`). */
+  const clockRef = useRef<HTMLDivElement>(null);
+  const clockRectBeforeToggle = useRef<DOMRect | null>(null);
+  useSlideFromRect(clockRef, clockRectBeforeToggle, simpleMode);
+  // 기본 모드의 내 카메라는 작은 창으로 시작하고, 키우면 화면 전체를 채운다. 마지막으로 쓴 크기를 기억한다.
+  const [cameraExpanded, setCameraExpanded] = useState(readSessionCameraExpanded);
   useEffect(() => {
-    if (spacePhotoId === null) {
-      return;
-    }
-    let cancelled = false;
-    queryClient.fetchQuery(timerBackgroundPhotoQuery(spacePhotoId)).then(
-      (view) => {
-        if (!cancelled) setLoadedPhoto({ id: spacePhotoId, view });
-      },
-      () => {
-        if (!cancelled) setLoadedPhoto({ id: spacePhotoId, view: null });
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [spacePhotoId]);
-  const spacePhoto = loadedPhoto?.id === spacePhotoId ? loadedPhoto : null;
-  const backgroundPhoto = spacePhoto?.view ?? null;
-  // 지운 사진이나 읽지 못한 사진을 가리키면 그릴 것이 없어 심플과 같다.
-  const appliedSpace = spacePhoto !== null && spacePhoto.view === null ? SIMPLE_BACKGROUND : space;
-  const watchKey = space.kind === "space" && space.videoMode === "WATCH" ? space.assetKey : null;
-  // 그리다가 실패한 공간이다.
-  // 선택 값은 그대로 두고 그 공간만 심플로 그린다.
-  const [failedSpaceKey, setFailedSpaceKey] = useState<string | null>(null);
-  const spaceFailed = failedSpaceKey === spaceKey(space);
-  const wallpaper = backgroundPhoto !== null || (space.kind === "space" && !spaceFailed);
-  function commitSpace(next: TimerBackgroundSelection): boolean {
-    if (!commitTimerBackground(next)) {
-      return false;
-    }
-    setSpace(next);
-    setFailedSpaceKey(null);
-    return true;
-  }
-  const applySpace = useSpaceApply(userId, space, commitSpace);
-  const watcher = useWatcher(
-    watchKey,
-    sessionState.kind === "DISTRACTION" ? sessionState.trigger : null,
-    studying,
-  );
-  // 종료 확인 다이얼로그. 열려 있는 동안에도 **세션은 계속 진행된다**(Figma에서 딤 뒤
-  // 상태 필이 `순공시간 측정 중`이고 타이머가 살아 있음을 확인).
-  const [exitDialogOpen, setExitDialogOpen] = useState(false);
-  // 더보기의 도움말 보기로 세션 중에 다시 여는 도움말. 처음 보는 가이드는 세션 앞의 `SessionGuidePage`가 띄운다.
-  const [helpOpen, setHelpOpen] = useState(false);
-  // 과목 페이지 등에 가려 내렸다가 다시 띄울 때 같은 단계로 돌아오도록 단계를 여기서 든다.
-  const [helpStep, setHelpStep] = useState(0);
-  const [moreTrigger, setMoreTrigger] = useState<HTMLButtonElement | null>(null);
-  const modalOverlayOpen = useModalOverlayOpen();
-  // 다른 화면이 떠 있는 동안은 숨겼다가 닫히면 다시 보인다.
-  const helpBlocked =
-    page !== null || modeOpen || exitDialogOpen || invite !== null || modalOverlayOpen;
-  // 떠 있는 동안 세션 본문은 inert로 막고 앱 glass 버튼은 faded로 감춘다. 덮개 위에 실제 glass 버튼이
-  // 떠서 같은 자리의 가짜 버튼과 겹치지 않게 웹 가짜 요소만 보인다. 세션·타이머는 그대로 돈다.
-  const helpVisible = phase.name === "studying" && helpOpen && !helpBlocked;
-  useNativePortraitLock(helpVisible, true);
-  const endHelpExposure = useSessionHelpFunnel(helpVisible, helpStep, "menu");
-  // 끝까지 본 계정만 기록한다. 처음 도움말을 Escape로 닫은 계정이 메뉴로 다시 봐도 여기서 남는다.
-  function completeHelp() {
-    trackStudySessionHelpCompleted("menu", "single");
-    endHelpExposure();
-    if (userId !== null) {
-      markSessionGuideSeen(userId);
-    }
-    setHelpOpen(false);
-    setHelpStep(0);
-  }
-  function dismissHelp() {
-    trackStudySessionHelpDismissed({
-      step: helpStep + 1,
-      stepId: SESSION_HELP_STEPS[helpStep].id,
-      trigger: "menu",
-      roomType: "single",
-      reason: "escape",
-    });
-    endHelpExposure();
-    setHelpOpen(false);
-    setHelpStep(0);
-  }
-  // 입장 카메라 확인 창. 세션 화면마다 한 번 묻는다.
-  // 과목 페이지 등에 가려 도움말이 잠시 숨은 동안에도 묻지 않도록 가림 여부를 빼고 판정한다.
-  // 신원은 진입 게이트가 첫 토큰을 기다린 뒤에야 이 화면을 만들므로 여기서 또 기다리지 않는다.
-  // 종료·초대·과목 페이지·타이머 화면은 먼저 열렸으면 닫힌 뒤에 묻는다. 이 창도 aria-modal이라
-  // modalOverlayOpen은 조건에 넣지 않는다(뜨자마자 스스로를 닫는 순환이 된다).
-  const [cameraPromptAnswered, setCameraPromptAnswered] = useState(false);
-  // 내 화면에만 그리는 가림이라 소셜룸·타임랩스와 설정을 나누지 않는다.
-  const [faceMaskOn, setFaceMaskOn] = useState(() => cameraOn && readFaceMaskOn("single"));
-  const [faceMaskEmojiId, setFaceMaskEmojiId] = useState(() => readFaceMaskEmojiId("single"));
-  const [faceSpot, setFaceSpot] = useState<FaceSpot | null>(null);
-  // 카메라가 바뀌면 이전 영상에서 구한 위치가 새 영상과 맞지 않아 렌더 중에 비운다.
-  const [faceSpotStream, setFaceSpotStream] = useState(cameraStream);
-  if (faceSpotStream !== cameraStream) {
-    setFaceSpotStream(cameraStream);
-    setFaceSpot(null);
-  }
-  useEffect(() => {
-    if (!faceMaskOn) {
-      return;
-    }
-    return visionDetector.subscribeFaceSpot(setFaceSpot);
-  }, [faceMaskOn, visionDetector]);
-  const faceMask = faceMaskOn
-    ? { spot: faceSpot, emojiUrl: faceMaskEmojiOf(faceMaskEmojiId).url }
-    : null;
-  useLayoutEffect(() => {
-    const spaceInfo = spaceTrack(appliedSpace);
-    displayContextRef.current = {
-      spaceKind: spaceInfo.kind,
-      ...(spaceInfo.item && { spaceItem: spaceInfo.item }),
-      faceMask: faceMaskOn,
-    };
-  });
-  function changeFaceMaskOn(next: boolean) {
-    trackStudySessionFaceMaskToggled({ on: next, roomType: "single" });
-    writeFaceMaskOn("single", next);
-    setFaceMaskOn(next);
-    // 꺼 둔 동안에는 구독하지 않아 일시정지로 위치가 비워진 것도 놓친다.
-    // 다시 켰을 때 그 옛 위치에 이모지가 붙지 않게 비운다.
-    setFaceSpot(null);
-  }
-  function changeFaceMaskEmoji(id: string) {
-    trackStudySessionFaceMaskEmojiSelected({ emojiId: id, roomType: "single" });
-    writeFaceMaskEmojiId("single", id);
-    setFaceMaskEmojiId(id);
-  }
-  const cameraPromptOpen =
-    cameraOn &&
-    phase.name === "studying" &&
-    !cameraPromptAnswered &&
-    !helpOpen &&
-    page === null &&
-    !exitDialogOpen &&
-    invite === null &&
-    !modeOpen;
-  // 미리보기가 촬영 화면과 같은 영역을 잘라 보이도록 세션 루트를 직접 잰다.
-  const {
-    selfSurfaceRef: sessionRootRef,
-    previewAspect,
-    measurePreviewAspect,
-  } = useCameraPreviewAspect<HTMLElement>(cameraPromptOpen);
-  const setSessionRoot = useCallback(
-    (node: HTMLElement | null) => {
-      sessionRootRef.current = node;
-      setSessionSurface(node);
-    },
-    [sessionRootRef],
-  );
-  // 창이 뜰 때 그리기 전에 비율을 재고 노출을 보낸다.
-  // StrictMode가 effect를 두 번 돌려도 노출은 한 번만 보내도록 ref로 막는다.
-  const cameraPromptShownRef = useRef(false);
-  useLayoutEffect(() => {
-    if (!cameraPromptOpen) {
-      return;
-    }
-    measurePreviewAspect();
-    if (!cameraPromptShownRef.current) {
-      cameraPromptShownRef.current = true;
-      trackStudySessionCameraPromptShown("single");
-    }
-  }, [cameraPromptOpen, measurePreviewAspect]);
-  /** 입장 카메라 확인 창의 답. 표시 모드만 바꾸고 카메라·감지·타이머는 그대로 둔다. */
-  function answerCameraPrompt(choice: CameraPromptChoice) {
-    trackStudySessionCameraPromptAnswered({ choice, roomType: "single", faceMask: faceMaskOn });
-    setCameraPromptAnswered(true);
-    if (choice === "camera") {
-      setSimpleMode(false);
-    }
-  }
-  const rotationPhase = useRotationPhase();
-  // 일반 모드의 내 카메라는 작은 창으로 시작하고 키우면 화면 전체를 채운다.
-  // 키운 상태는 기억하지 않아서 심플 모드를 거치면 작은 창으로 돌아온다.
-  const [cameraExpanded, setCameraExpanded] = useState(false);
-  const cameraHidden = simpleMode || !cameraOn;
+    writeSessionCameraExpanded(cameraExpanded);
+  }, [cameraExpanded]);
   // 작은 창 자리. 보이지 않는 같은 크기의 칸을 둬서 화면을 돌린 뒤에도 그때의 자리를 잰다.
   const pipSlotRef = useRef<HTMLDivElement>(null);
-  // 줄이는 중. 작게 보기 버튼과 어두운 덮개를 움직임과 함께 서서히 지운다.
+  // 줄이는 중. 작게 보기 버튼·타임랩스 필·어두운 덮개를 움직임과 함께 서서히 지운다.
   const [cameraShrinking, setCameraShrinking] = useState(false);
-  // 키우는 중. 줄이는 중과 함께 움직이는 동안 공간 배경을 남겨 두는 데 쓴다.
+  // 키우는 중. 줄이는 중과 함께 움직이는 동안 타이머 배경을 남겨 두는 데 쓴다.
   const [cameraGrowing, setCameraGrowing] = useState(false);
   const cameraMoving = cameraGrowing || cameraShrinking;
   // 진행 중인 키우기·줄이기 움직임. 움직이는 동안 다시 누르면 무시한다.
   const cameraMotionRef = useRef<Animation | null>(null);
-  // 움직임은 시작할 때 잰 자리로 가서 화면이 돌거나 크기가 바뀌면 끝 모양으로 바로 건너뛴다.
-  // 끝내기만 하면 키우기·줄이기의 마무리가 그대로 돌아 바뀐 화면의 실제 배치로 맞춰진다.
-  useEffect(() => {
-    const skipCameraMotion = () => cameraMotionRef.current?.finish();
-    window.addEventListener("resize", skipCameraMotion);
-    return () => window.removeEventListener("resize", skipCameraMotion);
-  }, []);
-  const cameraView: CameraView = cameraHidden ? "simple" : cameraExpanded ? "expanded" : "pip";
-  // 실제 전이만 센다. 같은 화면을 다시 그린 것은 switchTo가 null을 돌려준다.
-  // 키운 채 심플 모드로 가는 것은 줄이기가 아니라 보내지 않는다.
-  useEffect(() => {
-    const change = displayUsage.switchTo(cameraView);
-    if (change === null) return;
-    if (change.from === "pip" && cameraView === "expanded") trackCameraPipExpanded();
-    if (change.from === "expanded" && cameraView === "pip") {
-      trackCameraPipShrunk({ expandedSec: change.sec });
-    }
-  }, [cameraView, displayUsage]);
 
   /**
    * 움직임을 그릴 카메라 화면과 키프레임
@@ -732,7 +627,7 @@ function RoomSessionScreen({
   /**
    * 내 카메라 키우기
    *
-   * 작은 창 자리에서 화면 전체로 커진다.
+   * 유튜브 작은 화면처럼 작은 창 자리에서 화면 전체로 커진다.
    * 전체 화면으로 바꾼 뒤 작은 창 모양에서 시작하는 움직임을 재생해 영상이 끊기지 않는다.
    */
   function expandCamera() {
@@ -789,9 +684,289 @@ function RoomSessionScreen({
       });
   }
 
+  // 시계 보기 형식. 순공이 기본이고 더보기 메뉴에서 공부 시간으로 바꾼다.
+  // 카메라 없는 모드는 감지가 없어 순공과 공부 시간이 같으므로 공부 시간으로 보이고 바꾸는 항목을 숨긴다.
+  const [storedClockView, setClockView] = useState(readSessionClockView);
+  const clockView = cameraOn ? storedClockView : "study";
+  const toggleClockView = () => {
+    const next = clockView === "focus" ? "study" : "focus";
+    setClockView(next);
+    writeSessionClockView(next);
+    trackSessionClockViewChanged({ view: next });
+  };
+  // 오늘 줄에 더할 오늘 저장 기록. 받기 전과 실패하면 0이라 이번 세션 시간만 보인다.
+  const [savedToday, setSavedToday] = useState<TodayTotals>({ studySec: 0, focusSec: 0 });
+  useEffect(() => {
+    if (userId === null) {
+      return;
+    }
+    let cancelled = false;
+    void loadTodayTotals(userId).then((totals) => {
+      if (!cancelled) setSavedToday(totals);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+  // 카메라 창 이름표. 타임랩스를 켜 둔 계정은 찍히고 있다는 것을 빨간 점으로 알린다.
+  const [timelapseOn, setTimelapseOn] = useState(false);
+  // 카메라를 키운 동안 작은 창 이름표 대신 띄우는 타임랩스 표시.
+  const expandedTimelapsePill = (
+    <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-(--session-pill-bg) px-2.5 text-xs leading-4 font-semibold whitespace-nowrap text-white backdrop-blur-[10px]">
+      <span aria-hidden="true" className={TIMELAPSE_DOT} />
+      {t("camera.timelapse")}
+    </span>
+  );
+  const readTimelapseOn = () => {
+    loadTimelapseSettings()
+      .then((settings) => setTimelapseOn(settings.enabled))
+      .catch(() => {});
+  };
+  useEffect(readTimelapseOn, []);
+  // 공간(타이머 배경). 더보기의 배경 설정에서 세션 안에서 바꿀 수 있다. 고른 공간을 다시 고르면 그리기 실패 표시를 푼다.
+  const [failedSpaceKey, setFailedSpaceKey] = useState<string | null>(null);
+  // 반복 영상 공간이 실제로 그려진 공간. 공부 중 보여 준 공간 영상만 결과 설문 대상으로 센다.
+  const [readyWallpaperKey, setReadyWallpaperKey] = useState<string | null>(null);
+  const { space, applySpace } = useSpaceSelection(userId, {
+    onCommit: (next) => {
+      setFailedSpaceKey(null);
+      // 다른 공간으로 바꾸면 새 영상이 그려질 때까지 기다린다. 같은 공간이면 영상을 다시 불러오지 않아 그대로 둔다.
+      if (spaceKey(next) !== spaceKey(space)) setReadyWallpaperKey(null);
+    },
+  });
+  const spacePhotoId = space.kind === "photo" ? space.photoId : null;
+  // 읽은 사진과 그 id. 읽는 중에는 id가 달라 사진이 없어도 지운 사진으로 보지 않는다.
+  const [loadedPhoto, setLoadedPhoto] = useState<{
+    id: string;
+    view: BackgroundPhotoView | null;
+  } | null>(null);
+  useEffect(() => {
+    if (spacePhotoId === null) {
+      return;
+    }
+    let cancelled = false;
+    queryClient.fetchQuery(timerBackgroundPhotoQuery(spacePhotoId)).then(
+      (view) => {
+        if (!cancelled) setLoadedPhoto({ id: spacePhotoId, view });
+      },
+      () => {
+        if (!cancelled) setLoadedPhoto({ id: spacePhotoId, view: null });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [spacePhotoId]);
+  const spacePhoto = loadedPhoto?.id === spacePhotoId ? loadedPhoto : null;
+  const backgroundPhoto = spacePhoto?.view ?? null;
+  // 지운 사진이나 읽지 못한 사진을 가리키면 그릴 것이 없어 심플과 같다.
+  const appliedSpace = spacePhoto !== null && spacePhoto.view === null ? SIMPLE_BACKGROUND : space;
+  // 감독관은 서버 공간 중 감독 영상(WATCH) 공간이다. 그 공간의 파일 폴더로 영상과 발소리를 받는다.
+  const watchKey = space.kind === "space" && space.videoMode === "WATCH" ? space.assetKey : null;
+  // 그리다가 실패한 공간이면(`failedSpaceKey`) 선택 값은 그대로 두고 그 공간만 심플로 그린다.
+  const activeSpaceKey = spaceKey(space);
+  const spaceFailed = failedSpaceKey === activeSpaceKey;
+  // 월페이퍼가 있으면 시간 묶음을 왼쪽 아래로 옮기고(시안 28e·30a), 심플 모드도 어두운 화면 대신
+  // 그림을 둔 채 카메라 창만 뺀다(시안 31a). 하단 버튼은 심플 모드면 배경과 상관없이 유리 원으로 낮춘다(시안 18i).
+  const wallpaper = backgroundPhoto !== null || (space.kind === "space" && !spaceFailed);
+  const markWallpaperReady = useCallback(
+    () => setReadyWallpaperKey(activeSpaceKey),
+    [activeSpaceKey],
+  );
+  // 확인 창이 닫힌 뒤 초점을 돌려줄 자리. 심플 모드에서는 더보기 버튼이 inert라 초점을 받지 못한다.
+  const simpleToggleRef = useRef<HTMLButtonElement>(null);
+  // 더보기 메뉴는 열려도 앱 버튼을 숨기지 않아서 열린 동안 앱 버튼은 disabled로 누름을 막는다.
+  // 웹 버튼은 스스로 pointer-events-auto라 메뉴의 바깥 누름 차단이 닿지 않아서 inert로 막는다.
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const pressStartedWithMenuOpenRef = useRef(false);
+  // 메뉴가 열린 동안 Radix가 body의 누름을 막아 누름 시작이 화면 버튼에 닿지 않으므로 문서에서 기록한다.
+  useEffect(() => {
+    if (!moreMenuOpen) {
+      return;
+    }
+    const markPressStart = () => {
+      pressStartedWithMenuOpenRef.current = true;
+    };
+    document.addEventListener("pointerdown", markPressStart, true);
+    return () => {
+      document.removeEventListener("pointerdown", markPressStart, true);
+    };
+  }, [moreMenuOpen]);
+  // 종료 확인 다이얼로그. 열려 있는 동안에도 **세션은 계속 진행된다**(Figma에서 딤 뒤
+  // 상태 필이 `순공시간 측정 중`이고 타이머가 살아 있음을 확인).
+  const [exitDialogOpen, setExitDialogOpen] = useState(false);
+  // 더보기의 도움말 보기로 세션 중에 다시 여는 도움말. 처음 보는 계정의 도움말은 위 `firstHelpOpen`이 띄운다.
+  const [helpOpen, setHelpOpen] = useState(false);
+  // 과목 페이지 등에 가려 내렸다가 다시 띄울 때 같은 단계로 돌아오도록 단계를 여기서 든다.
+  const [helpStep, setHelpStep] = useState(0);
+  const [moreTrigger, setMoreTrigger] = useState<HTMLButtonElement | null>(null);
+  const modalOverlayOpen = useModalOverlayOpen();
+  // 다른 화면이 떠 있는 동안은 숨겼다가 닫히면 다시 보인다.
+  const helpBlocked =
+    page !== null || timerSheetOpen || exitDialogOpen || invite !== null || modalOverlayOpen;
+  // 떠 있는 동안 세션 본문은 inert로 막고 앱 glass 버튼은 faded로 감춘다. 덮개 위에 실제 glass 버튼이
+  // 떠서 같은 자리의 가짜 버튼과 겹치지 않게 웹 가짜 요소만 보인다. 세션·타이머는 그대로 돈다.
+  const helpTrigger = firstHelpOpen ? "auto" : "menu";
+  const helpVisible =
+    (firstHelpOpen ? counting : phase.name === "studying" && helpOpen) && !helpBlocked;
+  // 도움말은 세로 화면 기준으로 그려서 떠 있는 동안 앱 화면 돌림을 세로로 묶는다.
+  useNativePortraitLock(helpVisible, true);
+  const endHelpExposure = useSessionHelpFunnel(helpVisible, helpStep, helpTrigger);
+  // 세션 한 줄 배너(실험). 세로 폰에서만 하단 바 아래에 보이고, 보이는 동안은 하단 바와 작은 창을 20px 올린다.
+  const bannerGroup = useSessionBannerGroup(userId);
+  // 종료 시각은 세션에 들어올 때 한 번 본다.
+  const [bannerCheckedAtMs] = useState(Date.now);
+  const readPremiumApplied = () => userId !== null && loadPremiumRecord(userId)?.applied === true;
+  // 혜택 화면 안에서 신청을 마치고 닫으면 기록을 다시 읽어 배너를 내린다.
+  const [premiumApplied, setPremiumApplied] = useState(readPremiumApplied);
+  const bannerVisible = canShowSessionBanner({
+    group: bannerGroup,
+    nowMs: bannerCheckedAtMs,
+    applied: premiumApplied,
+  });
+  // 배너를 누르면 프리미엄 혜택 화면이 세션 위에 겹쳐 열리고, 세션과 타이머는 그대로 돈다.
+  const [bannerTargetOpen, setBannerTargetOpen] = useState(false);
+  const openBannerTarget = () => {
+    if (userId === null) return;
+    const price = assignPremiumPrice(userId);
+    trackPremiumFakeDoor("opened", { price, placement: "SESSION" });
+    // 결과 화면 카드를 보지 않고 배너로만 들어온 사용자도 가격으로 나눠 볼 수 있게 남긴다.
+    setPremiumFakeDoorPriceUserProperty(price);
+    setBannerTargetOpen(true);
+  };
+  const closeBannerTarget = () => {
+    setBannerTargetOpen(false);
+    setPremiumApplied(readPremiumApplied());
+  };
+  const bannerRef = useRef<HTMLDivElement>(null);
+  // 일시정지나 세션을 덮는 화면이 떠 있는 동안은 배너가 보인 시간으로 세지 않는다.
+  // 태블릿·가로에서는 CSS로 숨겨 노출 훅이 보이지 않는 것으로 센다.
+  const bannerCopy = useBannerExposure({
+    active:
+      bannerVisible &&
+      studying &&
+      sessionState.kind !== "PAUSE" &&
+      !helpBlocked &&
+      !helpVisible &&
+      !bannerTargetOpen,
+    target: bannerRef,
+  });
+  // 작은 창은 하단 바 위 추가 타이머 칩과 세로 폰의 배너만큼 올라간다.
+  const pipLift = cn(
+    timerChipVisible && PIP_ABOVE_CHIP,
+    bannerVisible && (timerChipVisible ? PIP_ABOVE_CHIP_AND_BANNER : PIP_ABOVE_BANNER),
+  );
+  /**
+   * 도움말을 닫는다. 처음 도움말이었으면 이때부터 카운트다운을 센다.
+   * 마지막 장에서 타임랩스를 바꿨을 수 있어 카메라 창 이름표용 값을 다시 읽는다.
+   */
+  function closeHelp() {
+    readTimelapseOn();
+    endHelpExposure();
+    setFirstHelpOpen(false);
+    setHelpOpen(false);
+    setHelpStep(0);
+  }
+  // 처음 도움말을 끝까지 보고 `공부 시작하기`를 누른 계정만 기록한다. Escape로 닫으면 다음 새 세션에 다시 뜬다.
+  function completeHelp(result: SessionHelpResult) {
+    trackStudySessionHelpCompleted(helpTrigger, "single", result);
+    if (result.cta === "start" && userId !== null) {
+      markSessionGuideSeen(userId);
+    }
+    closeHelp();
+  }
+  function dismissHelp() {
+    trackStudySessionHelpDismissed({
+      step: helpStep + 1,
+      stepId: SESSION_HELP_STEPS[helpStep].id,
+      trigger: helpTrigger,
+      roomType: "single",
+      reason: "escape",
+    });
+    closeHelp();
+  }
+  useLayoutEffect(() => {
+    const spaceInfo = spaceTrack(appliedSpace);
+    displayContextRef.current = {
+      spaceKind: spaceInfo.kind,
+      ...(spaceInfo.item && { spaceItem: spaceInfo.item }),
+      // 싱글룸은 얼굴 가리기를 쓰지 않는다. 바꾸는 화면이 없어 예전에 켜 둔 값을 끌 수 없기 때문이다.
+      faceMask: false,
+    };
+  });
+  const rotationPhase = useRotationPhase();
+
   const paused = sessionState.kind === "PAUSE";
-  const statusLabel = t(statusLabelKey(sessionState));
-  const pillState = toPillState(sessionState);
+  // 휴식 화면이 덮은 동안에는 가려진 머리 줄·시계·칩을 누를 수 없게 한다. 하단 바만 남는다.
+  const resting = pausedSinceMs !== null;
+  /** 일시정지 동안 카메라가 꺼진다(`useStudyRoomSession`). 미리보기 창은 심플 모드처럼 스르륵 걷는다. */
+  const cameraOff = isSessionHeld(sessionState);
+  // 카메라 없는 모드는 작은 창이 없다.
+  const cameraHidden = simpleMode || cameraOff || !cameraOn;
+  // 표시 시간은 사용자가 고른 화면으로 센다. 일시정지로 잠깐 걷힌 작은 창은 그대로 작은 창이다.
+  const cameraView: CameraView =
+    simpleMode || !cameraOn ? "simple" : cameraExpanded ? "expanded" : "pip";
+  // 실제 전이만 센다. 같은 화면을 다시 그린 것은 switchTo가 null을 돌려준다.
+  // 키운 채 심플 모드로 가는 것은 줄이기가 아니라 보내지 않는다.
+  useEffect(() => {
+    const change = displayUsage.switchTo(cameraView);
+    if (change === null) return;
+    if (change.from === "pip" && cameraView === "expanded") trackCameraPipExpanded();
+    if (change.from === "expanded" && cameraView === "pip") {
+      trackCameraPipShrunk({ expandedSec: change.sec });
+    }
+  }, [cameraView, displayUsage]);
+  // 공부 중 공간 영상을 실제로 보여 준 공부만 결과 설문 대상이다. v3 심플 모드는 배경을 그대로 둬서 센다.
+  const studyingWithTimerBackground =
+    studying &&
+    !paused &&
+    wallpaper &&
+    readyWallpaperKey === activeSpaceKey &&
+    page === null &&
+    !(cameraExpanded && !cameraMoving && !cameraHidden);
+  useLayoutEffect(() => {
+    if (!studyingWithTimerBackground || focusFeatureUsage.hasUsed()) return;
+    const backgroundStartedAt = Date.now();
+    // 공부 도중 배경을 보여 준 시점에 저장해 웹뷰가 사라져도 같은 공부에서 이어받는다.
+    const timer = window.setTimeout(focusFeatureUsage.markUsed, 1);
+    return () => {
+      window.clearTimeout(timer);
+      if (Date.now() > backgroundStartedAt) focusFeatureUsage.markUsed();
+    };
+  }, [focusFeatureUsage, studyingWithTimerBackground]);
+  // 감독관은 비집중이 끊기지 않고 이어질 때만 들어온다. 비집중 판정 자체가 이미 잠깐의 흔들림을 걸러 낸다.
+  // 내 화면을 키우면 감독관이 가려지므로 발소리도 끈다. 다시 줄이면 다음 소리부터 난다.
+  // 공간 음량은 배경 설정 페이지에서 바꾸고 감독관 발소리·반복 공간 소리·비집중 장면 소리가 함께 쓴다.
+  const watcher = useWatcher(
+    watchKey,
+    sessionState.kind === "DISTRACTION" ? sessionState.trigger : null,
+    studying,
+    cameraExpanded && !cameraHidden,
+  );
+  // 반복 공간 소리는 감독관 소리와 같은 공간 음량을 쓰고, 공부 중이며 멈추지 않은 동안만 낸다.
+  // 공부가 끝나거나 공간 파일을 받지 못해 심플로 그리면 공간을 넘기지 않아 재생기를 정리한다.
+  const loopSpaceKey =
+    studying && !spaceFailed && space.kind === "space" && space.videoMode === "LOOP"
+      ? space.assetKey
+      : null;
+  // 비집중 장면 파일을 받지 못한 공간은 화면만 집중 장면으로 남고 소리가 바뀌지 않게 비집중 장면 없이 돌린다.
+  const [failedDistractKey, setFailedDistractKey] = useState<string | null>(null);
+  // 공부가 끝나면 공간을 넘기지 않아, 비집중 장면인 채로 끝난 경우에도 떠난 것으로 알린다.
+  const distract = useDistractScene({
+    assetKey: loopSpaceKey === failedDistractKey ? null : loopSpaceKey,
+    itemCode: space.kind === "space" ? space.code : null,
+    trigger: sessionState.kind === "DISTRACTION" ? sessionState.trigger : null,
+    active: !paused,
+    volume: watcher.level,
+  });
+  const loopSoundAvailable = useSpaceLoopSound(
+    loopSpaceKey,
+    !paused,
+    watcher.level,
+    distract.focusLevel,
+  );
+  const statusLabel = t(grace ? "study-session:status.grace" : statusLabelKey(sessionState));
+  const pillState = grace ? "grace" : toPillState(sessionState);
   /**
    * 공부 상태의 식별 키 — 심플 모드 엣지 글로우 **잔향**(SimpleModeSurface)이 상태 전환을
    * 감지하는 값이다. `isSameSessionState`와 같은 기준(kind + trigger)이라 실제 전환에서만
@@ -802,7 +977,7 @@ function RoomSessionScreen({
    * 잔향을 재생하지 않는다(그쪽 주석 참고).
    */
   const glowKey = `${simpleMode ? "simple" : "preview"}:${sessionState.kind}${
-    sessionState.kind === "FOCUS" ? "" : `:${sessionState.trigger}`
+    sessionState.kind === "FOCUS" ? (grace ? ":grace" : "") : `:${sessionState.trigger}`
   }`;
 
   /**
@@ -819,6 +994,25 @@ function RoomSessionScreen({
     postToNative({ type: "navigate-home", atMs: Date.now() });
     navigate({ pathname: "/home", search: searchParams.toString() }, { replace: true });
   };
+  // 권한 답을 한도 안에 못 받으면 앱이 화면을 바꾸지 않은 것이라 스스로 홈으로 나간다.
+  const leaveUnansweredGate = useEffectEvent(goHome);
+  // 가이드가 닫히면(`공부 시작하기`·Escape) 권한을 묻는다. 가이드 없이 열렸으면 바로 묻는다.
+  // 이미 허용한 기기는 창 없이 바로 답이 온다. 거부면 앱이 화면을 바꾸므로 여기서는 기다리기만 한다.
+  useEffect(() => {
+    if (!cameraPermissionPending || firstHelpOpen) return;
+    let cancelled = false;
+    void requestCameraGate(initialSubjectId === undefined ? {} : { initialSubjectId }).then(
+      (granted) => {
+        if (cancelled) return;
+        if (granted === true) setCameraPermissionWaiting(false);
+        // 한도 안에 답이 없으면 앱이 화면을 바꾸지 않은 것이라 스스로 홈으로 나간다. 아직 시작 전이라 남길 기록이 없다.
+        else if (granted === null) leaveUnansweredGate();
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [cameraPermissionPending, firstHelpOpen, initialSubjectId]);
 
   /**
    * 초대를 받은 채 끝난 세션의 이동
@@ -848,7 +1042,7 @@ function RoomSessionScreen({
     setPage(next);
   }
 
-  function openSubjectPage(source: "menu" | "label", opener: HTMLElement) {
+  function openSubjectPage(source: "button" | "label", opener: HTMLElement) {
     trackSubjectSheetOpened(source, "single");
     subjectOpenedAtRef.current = Date.now();
     subjectOpenerRef.current = opener;
@@ -908,15 +1102,8 @@ function RoomSessionScreen({
   }, [studying]);
   useEffect(() => () => dropPageEntry(closingRef), []);
 
-  function closeMode() {
-    setClosingMode(multiTimer);
-    multiTimer.close();
-  }
-
-  // 라벨로 열었는데 페이지에서 과목을 해제하면 라벨이 사라지므로 페이지를 여는 다른 길인 더보기로 돌아간다.
   function subjectReturnFocus() {
-    const opener = subjectOpenerRef.current;
-    return opener?.isConnected ? opener : moreTrigger;
+    return subjectOpenerRef.current;
   }
 
   function handleSelectSubject(next: SubjectSelection | null) {
@@ -930,23 +1117,36 @@ function RoomSessionScreen({
 
   /** 이 세션에서 과목별로 쌓인 시간 — 서버와 같은 규칙(구간 − 이벤트 겹침)으로 화면에서 파생한다. */
   const liveSubjectTotals = deriveSubjectTotals(subjectSegments, sessionEvents);
-  /** 타이머 위 라벨에 보일 과목. 이름은 목록에서 오고, 순공은 오늘(플래너 하루) 저장 기록 + 이 세션 몫이다. */
   const selectedSubject =
     subjectSelection === null
       ? null
       : (subjects.subjects.find((subject) => subject.id === subjectSelection) ?? null);
-  const subjectLabel =
+  /** 왼쪽 위에 보일 과목. 할 일은 끝내지 않은 첫 할 일 하나다. 목록이 오기 전에는 이름 자리에 `과목`을 둔다. */
+  const headerSubject =
     subjectSelection === null
       ? null
       : {
           name: selectedSubject?.name ?? t("subjectSheet.title"),
-          focusSec:
-            (selectedSubject?.focusSec ?? 0) +
-            liveSubjectTime(liveSubjectTotals, subjectSelection).focusSec,
+          colorIndex: selectedSubject?.colorIndex ?? 0,
+          task: selectedSubject?.tasks.find((task) => task.doneAt === null)?.name ?? null,
         };
+  // 과목을 고르지 않았을 때 라벨에 쓰는 대체 문구 대신 null을 넘겨 잠금화면이 상태 문구를 첫 줄로 쓰게 한다.
+  // 카운트다운 중에는 아직 공부가 아니라 보내지 않는다(공부 중일 때만 표시).
+  useLiveActivityBridge({
+    measureMode: cameraOn ? "camera" : "timer",
+    subject: selectedSubject?.name ?? null,
+    sessionState,
+    phaseName: phase.name,
+    focusSec,
+  });
 
   /** 하단 종료 버튼 */
   function handleRequestExit() {
+    // 카운트다운 중에는 아직 시작한 세션이 없어 남길 기록도 물을 것도 없다. 시작을 취소하고 바로 홈으로 간다.
+    if (counting) {
+      goHome();
+      return;
+    }
     trackStudySessionExitRequested("single");
     // 결과 화면이 처음 그림부터 고른 마스코트를 그리도록 확인 창을 읽는 사이에 모습을 다시 받는다.
     prefetchMascotLook();
@@ -973,10 +1173,9 @@ function RoomSessionScreen({
 
   return (
     <main
-      ref={setSessionRoot}
+      ref={setSessionSurface}
       style={{ ...sessionSurfaceStyle, ...sessionGlowStyle(sessionState.kind) }}
       data-simple-mode={simpleMode}
-      data-camera-view={cameraHidden ? "hidden" : cameraExpanded ? "expanded" : "pip"}
       // 하단 버튼 아이콘과 타이머 텍스트가 마우스/터치 드래그로 끌리는 것을
       // 막는다 — `session-no-drag`(index.css)가 CSS를, onDragStart가 브라우저 네이티브
       // 드래그 이벤트 자체를 막는다(카메라 프리뷰가 있는 화면이라 드래그 고스트가 특히 튄다).
@@ -995,20 +1194,21 @@ function RoomSessionScreen({
           SimpleModeSurface도 카메라 서피스와 같은 hidden 패턴으로 상시 마운트한다 
           — 조건부 마운트면 전환 순간 배경이 0ms에 스왑되어, 300ms를 끄는 타이머 이동과 시차가 벌어진다. 
           두 서피스가 각자 300ms 페이드로 교차하면 배경도 같은 박자를 탄다. */}
-      <SimpleModeSurface hidden={!simpleMode} glowKey={glowKey} />
+      <SimpleModeSurface hidden={!simpleMode || wallpaper} glowKey={glowKey} />
       {/* 회전 오버스캔은 프리뷰에만 건다 — 심플 모드는 카메라를 걷어낸 화면이라 회전해도
           메울 빈 자리가 없고, 단색 배경을 확대해 봐야 보이는 변화가 없다. */}
-      {/* 공간은 일반 모드에서만 보인다.
-          상시 마운트해 심플 모드와 같은 300ms로 교차하고 감시 영상이 끊기지 않는다. */}
+      {/* 배경은 기본 모드의 작은 카메라 창 뒤에만 보인다. 두 서피스처럼 상시 마운트해 심플 모드 전환은 같은 300ms로 교차하고,
+          감독관 영상은 심플 모드나 카메라를 키운 동안에도 멈추지 않고 이어진다.
+          카메라를 키운 화면은 카메라가 덮으므로 페이드 없이 바로 가린다. 키우기·줄이기 움직임 동안에는 남겨 둬야
+          카메라 상자 밖으로 배경이 이어 보이고 끝에서 툭 나타나지 않는다. */}
       {wallpaper && (
         <div
           aria-hidden="true"
           data-testid="timer-background"
-          data-visible={!simpleMode}
+          // 사진·이미지 공간은 그림을 불러온 순간을 보여 준 시점으로 센다.
+          onLoadCapture={markWallpaperReady}
           className={cn(
             "pointer-events-none absolute inset-0 transition-opacity duration-300 ease-out motion-reduce:transition-none",
-            simpleMode && "opacity-0",
-            // 키운 카메라가 다 덮은 동안은 그리지 않고, 움직이는 동안에는 카메라 상자 밖으로 이어 보이게 남긴다.
             cameraExpanded && !cameraMoving && !cameraHidden && "invisible",
           )}
         >
@@ -1019,14 +1219,26 @@ function RoomSessionScreen({
             <ImageSpace
               key={space.assetKey}
               assetKey={space.assetKey}
-              onUnavailable={() => setFailedSpaceKey(spaceKey(space))}
+              onUnavailable={() => setFailedSpaceKey(activeSpaceKey)}
             />
           )}
           {space.kind === "space" && !spaceFailed && space.videoMode === "LOOP" && (
             <LoopVideoSpace
               key={space.assetKey}
               assetKey={space.assetKey}
-              onUnavailable={() => setFailedSpaceKey(spaceKey(space))}
+              onUnavailable={() => setFailedSpaceKey(activeSpaceKey)}
+              onReady={markWallpaperReady}
+            />
+          )}
+          {space.kind === "space" && !spaceFailed && distract.armed && distract.scene?.visual && (
+            <DistractSpace
+              // 같은 부모의 집중 영상과 key가 겹치면 다시 그릴 때마다 집중 영상이 쌓인다.
+              key={`distract:${space.assetKey}`}
+              assetKey={space.assetKey}
+              visual={distract.scene.visual}
+              present={distract.present}
+              approachMs={distract.approachMs}
+              onUnavailable={() => setFailedDistractKey(space.assetKey)}
             />
           )}
           {watchKey !== null && (
@@ -1034,17 +1246,20 @@ function RoomSessionScreen({
               key={watchKey}
               assetKey={watchKey}
               present={watcher.present}
-              onClipPlaying={watcher.onClipPlaying}
+              onClipPlaying={(clip, at) => {
+                markWallpaperReady();
+                watcher.onClipPlaying(clip, at);
+              }}
             />
           )}
-          <WallpaperScrim simple={false} />
+          <WallpaperScrim simple={simpleMode} />
         </div>
       )}
       <div
         ref={pipSlotRef}
         aria-hidden="true"
         data-testid="camera-pip-slot"
-        className={cn(PIP_ANCHOR, PIP_SIZE, "pointer-events-none invisible")}
+        className={cn(PIP_ANCHOR, pipLift, PIP_SIZE, "pointer-events-none invisible")}
       />
       <CameraPreviewSurface
         stream={cameraStream}
@@ -1052,12 +1267,31 @@ function RoomSessionScreen({
         videoRef={videoRef}
         hidden={cameraHidden}
         rotating={!cameraHidden && cameraExpanded && rotationPhase === "rotating"}
-        faceMask={faceMask}
-        // 작은 창은 크기만 바뀌어서 영상과 추론, 얼굴 가림이 끊기지 않는다.
-        className={cameraExpanded ? undefined : cn("inset-auto rounded-lg", PIP_ANCHOR, PIP_SIZE)}
+        // 기본 모드는 오른쪽 아래 작은 창이다. 크기만 바뀌어 영상과 추론은 끊기지 않는다.
+        className={
+          cameraExpanded ? undefined : cn("inset-auto rounded-lg", PIP_ANCHOR, pipLift, PIP_SIZE)
+        }
       />
+      {/* 공부 시작 카운트다운. 카메라 창이 보이면 그 창 안에서 세고, 안 보이면 시계 숫자 자리에서 센다(SessionClock). */}
+      {countdownShown && !cameraHidden && (
+        <div
+          data-testid="camera-countdown"
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none grid place-items-center bg-black/35 text-5xl font-bold text-white tabular-nums [text-shadow:0_2px_12px_rgba(0,0,0,0.45)]",
+            cameraExpanded ? "absolute inset-0" : cn("rounded-lg", PIP_ANCHOR, pipLift, PIP_SIZE),
+          )}
+        >
+          {countdownLeft}
+        </div>
+      )}
+      {countdownShown && (
+        <span className="sr-only" aria-live="polite">
+          {t("countdown.srUntilStart", { seconds: countdownLeft })}
+        </span>
+      )}
 
-      {phase.name === "studying" ? (
+      {phase.name === "studying" || counting ? (
         <>
           {/* 화면 탭(하단 버튼 제외) → 심플 모드 전환. 버튼이 pointer-events-auto로 이 레이어를 가린다.
               대칭 복귀: 심플 모드에서 한 번 더 탭하면 프리뷰로 돌아온다(별도 닫기 버튼을 만들지 않는다).
@@ -1069,8 +1303,10 @@ function RoomSessionScreen({
             ref={simpleToggleRef}
             inert={helpVisible}
             // 메뉴는 누름이 시작될 때 닫혀서 클릭 때는 이미 닫힌 상태라, 누름을 시작한 순간의 열림으로 판단한다.
+            // 머리 줄에서 할 일을 적는 중이면 바깥 누름은 입력을 끝내려는 것이라 모드를 바꾸지 않는다(누를 때는 아직 포커스가 있다).
             onPointerDown={() => {
-              pressStartedWithMenuOpenRef.current = moreMenuOpen;
+              pressStartedWithMenuOpenRef.current =
+                moreMenuOpen || document.activeElement instanceof HTMLInputElement;
             }}
             onClick={() => {
               // 메뉴 바깥을 눌러 메뉴만 닫으려던 누름이 심플 모드까지 바꾸지 않게 한다.
@@ -1078,6 +1314,7 @@ function RoomSessionScreen({
                 pressStartedWithMenuOpenRef.current = false;
                 return;
               }
+              // 심플 모드로 들어갈 때만 어느 화면에서 왔는지 싣는다.
               if (simpleMode) {
                 trackSessionSimpleModeToggled(false);
               } else {
@@ -1085,17 +1322,15 @@ function RoomSessionScreen({
                   true,
                   cameraOn ? (cameraExpanded ? "expanded" : "pip") : undefined,
                 );
-                // 진행 중인 움직임이 남아 있으면 심플 모드에서 돌아올 때 그 자리에 굳는다.
-                cameraMotionRef.current?.cancel();
-                setCameraExpanded(false);
               }
+              clockRectBeforeToggle.current = clockRef.current?.getBoundingClientRect() ?? null;
               setSimpleMode((prev) => !prev);
             }}
             className="absolute inset-0 cursor-default"
           />
 
           {/* 카메라 확대 중에는 위아래 글자가 읽히게 화면 위·아래 끝을 어둡게 깐다. */}
-          {!cameraHidden && cameraExpanded && (
+          {!simpleMode && cameraExpanded && (
             <div
               aria-hidden="true"
               className={cn(
@@ -1106,25 +1341,207 @@ function RoomSessionScreen({
             />
           )}
 
+          {/* 일시정지 동안 공부 화면을 흐리게 덮는다. 하단 바 줄은 z-20이라 이 위에 남는다. */}
+          {pausedSinceMs !== null && (
+            <SessionRestOverlay
+              pausedSinceMs={pausedSinceMs}
+              showAlarms={hasRestNotification()}
+              osNotifiable={isNativeBridgeAvailable() && hasRestNotification() && restPushGranted}
+              onAlarmChange={handleRestAlarmChange}
+            />
+          )}
+
           <div inert={helpVisible} className={SESSION_LAYER_LAYOUT}>
-            {/* 내 카메라 작은 창. 위 왼쪽이라 탭 순서도 맨 앞이다.
-                창 전체가 키우기 버튼이고, 확대 중에는 같은 구석의 버튼으로 다시 줄인다. */}
+            {/* 머리 줄: 왼쪽 과목·할 일, 오른쪽 배경음·더보기. 두 모드 모두 같은 자리에 둔다.
+                웹 버튼은 스스로 pointer-events-auto라 더보기 메뉴의 바깥 누름 차단이 닿지 않아서 메뉴가 열린 동안 inert로 막는다. */}
+            {/* 카운트다운 동안에는 과목 선택과 더보기를 누를 수 없다. 시작하면서 과목 기록을 새로 열고,
+                더보기의 타이머·도움말은 시작 전에 열 일이 아니어서다. 배경음은 세션과 상관없어 미리 켤 수 있다. */}
+            <div inert={resting} className="flex w-full items-start justify-between gap-3">
+              <div inert={moreMenuOpen || counting} className="min-w-0">
+                <SessionSubjectHeader
+                  subject={headerSubject}
+                  expanded={page === "subject"}
+                  onClick={(event) => openSubjectPage("label", event.currentTarget)}
+                  onAddTask={
+                    subjectSelection === null
+                      ? undefined
+                      : (name) => void subjects.addTask(subjectSelection, name)
+                  }
+                />
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <div inert={moreMenuOpen} className="flex">
+                  <AmbientSoundButton
+                    ref={ambientButtonRef}
+                    nativeId={null}
+                    on={ambient.isOn}
+                    expanded={page === "ambient"}
+                    onClick={() => openPage("ambient")}
+                    className={SESSION_PILL_BUTTON}
+                    icon={<AmbientLinesIcon on={ambient.isOn} />}
+                  />
+                </div>
+                <div inert={counting} className="contents">
+                  <SessionMoreMenu
+                    variant="pill"
+                    container={sessionSurface}
+                    hidden={helpVisible}
+                    // 심플 모드는 카메라 화면이 없어 전환 항목을 뺀다.
+                    onFlipCamera={
+                      simpleMode || !cameraOn
+                        ? undefined
+                        : () => {
+                            trackSessionMoreMenuItemSelected({ item: "flip_camera" });
+                            void flipCamera();
+                          }
+                    }
+                    onOpenStopwatch={() => {
+                      trackSessionMoreMenuItemSelected({ item: "stopwatch" });
+                      openStopwatch();
+                    }}
+                    onOpenTimer={() => {
+                      trackSessionMoreMenuItemSelected({ item: "timer" });
+                      openTimer();
+                    }}
+                    clockView={clockView}
+                    onToggleClockView={
+                      cameraOn
+                        ? () => {
+                            trackSessionMoreMenuItemSelected({ item: "clock_view" });
+                            toggleClockView();
+                          }
+                        : undefined
+                    }
+                    onOpenBackground={() => {
+                      trackSessionMoreMenuItemSelected({ item: "background" });
+                      trackSessionSpaceOpened();
+                      openPage("space");
+                    }}
+                    onOpenHelp={() => {
+                      trackSessionMoreMenuItemSelected({ item: "help" });
+                      setHelpStep(0);
+                      setHelpOpen(true);
+                    }}
+                    onOpenChange={(open) => {
+                      setMoreMenuOpen(open);
+                      if (open) trackSessionMoreMenuOpened();
+                    }}
+                    triggerRef={setMoreTrigger}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 카메라를 키우면 타임랩스 필은 머리 줄 아래 왼쪽에 띄운다. 높이 0인 자리에 띄워 아래 시계를 밀지 않는다.
+                작은 창에서는 창 안 왼쪽 아래 이름표가 대신한다. */}
+            {timelapseOn && !cameraHidden && cameraExpanded && (
+              <div className="relative h-0 w-full shrink-0">
+                <div
+                  // 숨긴 동안에는 화면 읽기에서도 빼서 줄이기 버튼(inert)과 맞춘다.
+                  aria-hidden={cameraGrowing || cameraShrinking}
+                  className={cn(
+                    "absolute top-4 left-0 flex",
+                    CAMERA_CHROME_FADE,
+                    // 키우는 동안 숨겼다가 다 커진 뒤 서서히 나타낸다. 줄일 때는 먼저 사라진다.
+                    (cameraGrowing || cameraShrinking) && "opacity-0",
+                  )}
+                >
+                  {expandedTimelapsePill}
+                </div>
+              </div>
+            )}
+
+            {/* 시간 묶음 자리. 기본 모드는 과목 줄 아래 30px에, 심플 모드는 화면 정가운데에 둔다.
+                가로 기본은 과목 줄 위끝에서 22px 아래 가운데(머리 줄 높이에 겹침), 가로 심플은 화면 가운데다.
+                묶음은 다시 마운트하지 않아 숫자가 끊기지 않고, 자리는 위 clockRef 애니메이션으로 미끄러져 간다. */}
+            <div
+              className={cn(
+                simpleMode ? "grow" : "h-7.5 shrink-0",
+                "landscape-compact:h-0 landscape-compact:grow-0",
+              )}
+            />
+            {/* 월페이퍼 위에서는 그림을 가리지 않게 왼쪽 아래로 내린다(시안 28e·30a). */}
+            <div
+              className={cn(
+                wallpaper
+                  ? cn(
+                      WALLPAPER_CLOCK_ANCHOR,
+                      bannerVisible && WALLPAPER_CLOCK_ABOVE_BANNER,
+                      // 심플 모드는 카메라 창이 없어 오른쪽 끝까지 쓴다.
+                      simpleMode && WALLPAPER_CLOCK_WIDE,
+                      "flex flex-col items-start",
+                    )
+                  : simpleMode
+                    ? // 심플 모드는 세로·가로 모두 화면 정가운데에 둔다(시안 3a·3e).
+                      "absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+                    : [
+                        "relative flex flex-col items-center",
+                        "landscape-compact:absolute landscape-compact:top-[calc(env(safe-area-inset-top)+40px)] landscape-compact:left-1/2 landscape-compact:-translate-x-1/2",
+                      ],
+              )}
+            >
+              {/* 페이지가 열린 동안은 페이지 푸터의 Toaster가 받는다.
+                  둘이 함께 있으면 토스트가 두 번 뜬다. */}
+              {page === null && <CtaToaster />}
+              {/* 쉬는 동안 시계는 흐려지는 화면 아래로 서서히 사라진다. */}
+              <div
+                ref={clockRef}
+                inert={moreMenuOpen || resting}
+                className={cn(
+                  "transition-opacity duration-300 ease-out motion-reduce:transition-none",
+                  resting && "opacity-0",
+                )}
+              >
+                <SessionClock
+                  view={clockView}
+                  studySec={studySec}
+                  focusSec={focusSec}
+                  todayStudySec={savedToday.studySec + studySec}
+                  todayFocusSec={savedToday.focusSec + focusSec}
+                  state={pillState}
+                  statusLabel={statusLabel}
+                  simple={simpleMode}
+                  corner={wallpaper}
+                  countdown={
+                    countdownShown
+                      ? // 작은 카메라 창일 때는 숫자만, 화면을 크게 쓰는 모드에서는 바른 자세 안내도 함께 보인다.
+                        {
+                          left: countdownLeft,
+                          inClock: cameraHidden,
+                          hint: cameraHidden || cameraExpanded,
+                        }
+                      : null
+                  }
+                />
+              </div>
+            </div>
+            <div className="grow" />
+
+            {/* 내 카메라 작은 창. 이름표는 왼쪽 아래, 키우기 아이콘은 오른쪽 아래다. 창 폭이 좁아 둘 다 작게 둬야 한 줄에서 겹치지 않는다.
+                누르면 화면 전체로 키우고, 확대 중에는 같은 자리의 버튼으로 다시 줄인다. */}
             {!cameraHidden &&
               (cameraExpanded ? (
-                <button
-                  type="button"
-                  inert={moreMenuOpen || cameraShrinking}
-                  aria-label={t("camera.shrink")}
-                  onClick={shrinkCamera}
+                // 확대 중 타임랩스 필은 머리 줄 아래에 따로 띄우고, 이 줄에는 줄이기 버튼만 둔다.
+                <div
+                  inert={cameraShrinking}
                   className={cn(
                     PIP_ANCHOR,
-                    "pointer-events-auto flex size-11 items-center justify-center rounded-full bg-(--session-pill-bg) backdrop-blur-[10px]",
+                    bannerVisible && PIP_ABOVE_BANNER,
+                    "flex h-11 items-center",
                     CAMERA_CHROME_FADE,
                     cameraShrinking && "opacity-0",
                   )}
                 >
-                  <ShrinkGlyph aria-hidden="true" className="size-5" />
-                </button>
+                  <button
+                    type="button"
+                    inert={moreMenuOpen}
+                    aria-label={t("camera.shrink")}
+                    onClick={shrinkCamera}
+                    className="pointer-events-auto flex size-11 items-center justify-center rounded-full bg-(--session-pill-bg) backdrop-blur-[10px]"
+                  >
+                    <ShrinkGlyph aria-hidden="true" className="size-5" />
+                  </button>
+                </div>
               ) : (
                 <button
                   type="button"
@@ -1133,245 +1550,123 @@ function RoomSessionScreen({
                   onClick={expandCamera}
                   className={cn(
                     PIP_ANCHOR,
+                    pipLift,
                     PIP_SIZE,
-                    "pointer-events-auto rounded-lg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.22)]",
-                    // 줄이기가 끝나 작은 창이 되는 순간 테두리와 버튼이 한꺼번에 튀어나오지 않게 서서히 나타낸다.
+                    "pointer-events-auto flex items-end justify-start rounded-lg shadow-[0_8px_24px_rgba(0,0,0,0.4),inset_0_0_0_1px_rgba(255,255,255,0.12)]",
+                    // 줄이기가 끝나 작은 창이 되는 순간 테두리·이름표·버튼이 한꺼번에 튀어나오지 않게 서서히 나타낸다.
                     "animate-in duration-200 fade-in-0 motion-reduce:animate-none",
                   )}
                 >
-                  {/* 키우기 표시는 왼쪽 위 구석에 두고 누름은 창 전체가 받는다. */}
-                  <span className="absolute top-0 left-0 flex size-11 items-center justify-center">
-                    <span className="flex size-7 items-center justify-center rounded-full bg-(--session-pill-bg) backdrop-blur-[10px]">
-                      <ExpandGlyph aria-hidden="true" className="size-4" />
-                    </span>
+                  <span
+                    className={cn(
+                      "m-1.5 inline-flex items-center gap-1 rounded-full bg-(--session-pill-bg) px-1.5 py-px text-[11px] leading-3.25 whitespace-nowrap",
+                      timelapseOn ? "font-semibold text-white" : "text-white/85",
+                    )}
+                  >
+                    {timelapseOn && <span aria-hidden="true" className={TIMELAPSE_DOT} />}
+                    {timelapseOn ? t("camera.timelapse") : t("camera.label")}
+                  </span>
+                  <span className="absolute right-1.5 bottom-1.5 flex size-6 items-center justify-center rounded-full bg-(--session-pill-bg) backdrop-blur-[10px]">
+                    <ExpandGlyph aria-hidden="true" className="size-3.5" />
                   </span>
                 </button>
               ))}
 
-            {/* 보이는 순서대로 오른쪽 열보다 앞에 둬서 탭 순서가 위에서 아래로 이어진다. */}
-            <SessionMoreMenu
-              container={sessionSurface}
-              hidden={simpleMode || helpVisible}
-              onFlipCamera={
-                cameraOn
-                  ? () => {
-                      trackSessionMoreMenuItemSelected({ item: "flip_camera" });
-                      void flipCamera();
-                    }
-                  : undefined
-              }
-              onOpenPlanner={() => {
-                trackSessionMoreMenuItemSelected({ item: "planner" });
-                // 메뉴 항목에는 남는 요소가 없어서 닫힌 뒤 초점을 받을 더보기 버튼을 연 요소로 둔다.
-                if (moreTrigger !== null) openSubjectPage("menu", moreTrigger);
-              }}
-              // 도움말은 집중 감지와 카메라 화면을 설명해서 카메라 없는 모드에서는 뺀다.
-              onOpenHelp={
-                cameraOn
-                  ? () => {
-                      trackSessionMoreMenuItemSelected({ item: "help" });
-                      setHelpStep(0);
-                      setHelpOpen(true);
-                    }
-                  : undefined
-              }
-              onOpenChange={(open) => {
-                setMoreMenuOpen(open);
-                if (open) trackSessionMoreMenuOpened();
-              }}
-              className={SOLO_MORE_POSITION}
-              triggerRef={setMoreTrigger}
-              aboveSideColumn
-            />
-
-            <SessionSideActions
-              inert={simpleMode || moreMenuOpen}
-              space={
-                <SpaceButton
-                  ref={spaceButtonRef}
-                  expanded={page === "space"}
-                  onClick={() => {
-                    trackSessionSideButtonPressed({ button: "space" });
-                    trackSessionSpaceOpened();
-                    openPage("space");
-                  }}
-                  faded={simpleMode || helpVisible}
-                  inactive={moreMenuOpen}
+            {timerChipVisible && multiTimer.mode !== null && (
+              <div inert={resting || counting} className="mb-5 flex w-full justify-center">
+                <SessionTimerChip
+                  mode={multiTimer.mode}
+                  displayMs={multiTimer.remainingMs}
+                  held={multiTimer.held}
+                  onOpen={() => setTimerSheetOpen(true)}
+                  onPrimary={() => multiTimer.pressPrimary()}
+                  onOff={() => multiTimer.close()}
                 />
-              }
-              ambient={
-                /* 배경음 버튼 */
-                <AmbientSoundButton
-                  ref={ambientButtonRef}
-                  on={ambient.isOn}
-                  expanded={page === "ambient"}
-                  onClick={() => {
-                    trackSessionSideButtonPressed({ button: "ambient" });
-                    openPage("ambient");
-                  }}
-                  faded={simpleMode || helpVisible}
-                  inactive={moreMenuOpen}
-                />
-              }
-              // 페이지가 열려 있으면 페이지가 이 버튼들을 덮어서 따로 막지 않는다.
-              modes={
-                <ModeEntryButton
-                  ref={timerButtonRef}
-                  expanded={modeOpen}
-                  faded={simpleMode || helpVisible}
-                  inactive={moreMenuOpen}
-                  onClick={() => {
-                    trackSessionSideButtonPressed({ button: "timer" });
-                    multiTimer.open();
-                  }}
-                />
-              }
-              className={cn(
-                SESSION_SIDE_POSITION,
-                SIMPLE_MODE_FADE,
-                simpleMode && "invisible opacity-0",
-              )}
-            />
-
-            {/* 예전 상태 필이 차지하던 높이(폰 36px, 폭 600 이상 39px, 큰 태블릿 48px)를 남긴다.
-                심플 모드 시계는 아래 두 스페이서가 이 아래 여백을 반씩 나눈 자리라 높이가 빠지면 그만큼 올라간다. */}
-            <div
-              aria-hidden="true"
-              className="h-9 shrink-0 regular:h-9.75 short-side-lg:h-12 landscape-compact:hidden"
-            />
-
-            {/* 타이머 세로 위치는 이 스페이서 두 개의 flex-grow 비가 정한다 — 프리뷰는 위만
-                늘려(1:0) 하단 버튼 바로 위에, 심플 모드는 균등(1:1)하게 나눠 위 빈 칸과 하단 버튼
-                사이 여백의 중앙에 놓는다. Figma는 ≈3:5로 중앙보다 위지만
-                실기기에서 너무 높다는 확인으로 균등 배분으로 낮췄다.
-
-                전환 애니메이션을 다시 넣지 말 것.
-                
-                예전에는 `transition-[flex-grow]`로 300ms ease-out 슬라이드를 줬는데,
-                타이머가 미끄러지는 것 자체가 거슬린다는 판단으로 걷어냈다. 지금은 위치만
-                즉시 바뀌고 배경·발광은 그대로 300ms로 페이드한다 — 움직이는 것은 타이머가
-                아니라 화면이라는 인상이 된다. 타이머는 여전히 언마운트/재마운트하지 않으므로
-                숫자가 끊기거나 리셋되지는 않는다. 가로에서는 그리드 트랙이 같은 일을 하므로 스페이서를 접는다. */}
-            <div className="grow landscape-compact:hidden" />
-
-            {/* 가로 배치만 표시 모드에 따라 갈린다.
-                프리뷰는 두 하단 버튼 사이 가운데(3행 2열), 심플은 화면 가운데다.
-                세로에서는 두 경우 모두 흐름 그대로다. */}
+              </div>
+            )}
+            {/* 세로 폰에서 배너를 보는 사용자는 하단 바 아래에 배너 줄(글자 16px + 위 4px)이 들어오도록 바를 20px 올린다. */}
             <div
               className={cn(
-                "relative flex flex-col items-center",
-                simpleMode
-                  ? // 그리드 칸 중앙은 위 필과 아래 바 높이 차이만큼 어긋나서 화면 기준으로 띄운다.
-                    "landscape-compact:absolute landscape-compact:top-1/2 landscape-compact:left-1/2 landscape-compact:-translate-x-1/2 landscape-compact:-translate-y-1/2"
-                  : "landscape-compact:col-start-2 landscape-compact:row-start-3 landscape-compact:self-end",
+                "relative z-20 flex w-full justify-center",
+                bannerVisible && "mb-5 regular:mb-0 landscape-compact:mb-0",
               )}
             >
-              {/* 페이지가 열린 동안은 페이지 푸터의 Toaster가 받는다.
-                  둘이 함께 있으면 토스트가 두 번 뜬다. */}
-              {page === null && <CtaToaster />}
-              {/* 간격은 글자 경계로 맞춘다.
-                  상태 줄 상자는 16px이고 과목 줄은 44px 누름 상자 안에 17px 글자가 있어 위아래로 13.5px가 빈다.
-                  상태 줄 글자와 과목 글자 사이 14px를 맞추려고 상태 줄을 -1.25만큼 당긴다.
-                  과목 글자와 큰 숫자 글자 사이 12px를 맞추려고 과목 줄을 -3.5만큼 당긴다.
-                  과목이 없으면 당기지 않아 상태 줄 글자와 숫자 글자 사이도 약 12px이다.
-                  심플 모드는 상태 줄이 화면에서 빠지고 과목 줄과 숫자 사이는 같은 값이다. */}
-              {/* 카메라 없는 모드는 알릴 감지 상태가 없어 상태 줄을 빼고, 간격은 상태 줄이 빠진 심플 모드와 같아진다. */}
-              {cameraOn && (
-                <div
-                  data-clock-row=""
-                  className={cn(!simpleMode && subjectLabel !== null && "-mb-1.25")}
-                >
-                  <SessionStatusLine state={pillState} label={statusLabel} concealed={simpleMode} />
-                </div>
-              )}
-              {subjectLabel !== null && (
-                <SubjectLabel
-                  name={subjectLabel.name}
-                  focusSec={subjectLabel.focusSec}
-                  expanded={page === "subject"}
-                  // 심플 모드는 화면 탭이 곧 모드 전환이라, 라벨이 눌리면 그 동작과 겹쳐 페이지가 잘못 열린다.
-                  // 그래서 심플 모드에서는 누를 수 없는 글자로 둔다.
-                  onClick={
-                    simpleMode
-                      ? undefined
-                      : (event) => openSubjectPage("label", event.currentTarget)
-                  }
-                  className={cn("-mb-3.5", moreMenuOpen && "pointer-events-none")}
-                />
-              )}
-              <SessionTimer
-                focusSec={focusSec}
-                studySec={studySec}
-                state={pillState}
-                glow={simpleMode}
-                cameraFree={!cameraOn}
-              />
-            </div>
-
-            <div className={cn(simpleMode ? "grow" : "grow-0", "landscape-compact:hidden")} />
-
-            {/* 가로에서는 줄을 풀어 두 버튼을 그리드 양 끝 칸에 놓는다.
-                `display: contents` 요소의 role은 Safari에서 사라진 적이 있어 이 줄에는 role을 달지 않는다. */}
-            <div className="relative mt-2 flex w-full justify-between regular:mt-2.5 short-side-lg:mt-3 landscape-compact:contents">
               <div
+                role="toolbar"
+                aria-label={t("controls.bar")}
                 inert={moreMenuOpen}
-                className="landscape-compact:col-start-1 landscape-compact:row-start-3 landscape-compact:self-end landscape-compact:justify-self-start"
+                className={cn(simpleMode ? SESSION_BAR_MUTED : SESSION_BAR, "pointer-events-auto")}
               >
-                <SessionPauseButton
-                  paused={paused}
-                  inactive={moreMenuOpen}
-                  faded={helpVisible}
-                  // 화면 꺼짐 일시정지와 과목 재생 버튼도 pause·resume을 거치므로 햅틱은 이 버튼에만 둔다.
-                  onClick={() => {
-                    // 두 햅틱 모두 일시정지 상태에서 울려서 진동이 기기 조작 감지 결과로 이어지지 않는다.
-                    if (paused) {
-                      haptic("medium");
-                      resume();
-                    } else {
-                      pause();
-                      haptic("light");
+                {/* 카운트다운 중에는 멈출 세션이 없어 일시정지만 잠그고, 종료는 시작 취소로 열어 둔다. */}
+                <div inert={counting} className="contents">
+                  <SessionPauseButton
+                    paused={paused}
+                    muted={simpleMode}
+                    // 화면 꺼짐 일시정지와 과목 재생 버튼도 pause·resume을 거치므로 햅틱은 이 버튼에만 둔다.
+                    onClick={() => {
+                      // 두 햅틱 모두 일시정지 상태에서 울려서 진동이 기기 조작 감지 결과로 이어지지 않는다.
+                      if (paused) {
+                        haptic("medium");
+                        resume();
+                      } else {
+                        pause();
+                        haptic("light");
+                      }
+                    }}
+                  />
+                </div>
+                <SessionExitButton onClick={handleRequestExit} muted={simpleMode} />
+              </div>
+              {/* 배너는 하단 바 바로 아래에서 시작한다. 하단 바는 가운데 알약이라 누르는 영역을 위로 넓히면 일시정지·종료를 덮어서,
+                  아래로 44px을 잡고 글자는 위쪽 4px 아래에 둔다. 태블릿과 가로에서는 숨긴다.
+                  버튼과 달리 앱 부품으로 바꿔 그리지 않는 웹 요소다. */}
+              {bannerVisible && (
+                <div
+                  ref={bannerRef}
+                  inert={moreMenuOpen}
+                  // 메뉴가 닫힌 뒤의 누름은 배너에서 시작하므로 여기서 기록을 되돌린다.
+                  onPointerDown={() => {
+                    pressStartedWithMenuOpenRef.current = moreMenuOpen;
+                  }}
+                  // 메뉴 바깥을 눌러 메뉴만 닫으려던 누름은 잠금이 풀린 배너에 클릭으로 닿아서 여기서 막는다.
+                  onClickCapture={(event) => {
+                    if (pressStartedWithMenuOpenRef.current || moreMenuOpen) {
+                      pressStartedWithMenuOpenRef.current = false;
+                      event.stopPropagation();
                     }
                   }}
-                />
-              </div>
-              {/* 싱글룸 카메라 영상은 기기 밖으로 나가지 않아 세션 내내 같은 문구로 안심시킨다.
-                  줄 기준 절대 위치라 줄 높이와 버튼·시계 자리가 바뀌지 않는다.
-                  세로에서는 문구 위 끝을 버튼 아래 끝에 맞춰 레이어 아래 여백에 둔다.
-                  폰은 아래 여백이 8px에 안전 영역을 더한 값이라 안전 영역이 12px 미만이면 문구(16px)와 4px 틈이 들어가지 않는다.
-                  그때는 두 버튼 사이에 아래 끝을 일시정지 버튼에 맞춰 두고, 폭이 모자라면 위로 줄을 늘린다.
-                  --caption-drop은 안전 영역이 12px 이상이면 1px, 아니면 0이 되는 값이고 clamp로 JS 없이 둘 중 하나를 고른다.
-                  태블릿은 아래 여백(24px, 27px)이 문구 줄 높이(20px, 24px)보다 늘 커서 버튼 아래에 고정한다.
-                  가로에서는 화면 위 가운데에 두고 한 줄 중심을 더보기 버튼 중심보다 16px 위에 맞춘다.
-                  위 끝 기준으로 두어 줄이 늘어도 아래로만 자라 안전 영역 위로 넘어가지 않는다.
-                  가로의 좌우 184px은 작은 카메라 창 오른쪽 끝(16px + 160px)에서 8px 더 띄운 값이라 창과 더보기 버튼에 닿지 않는다.
-                  비회원 안내가 뜨는 동안에는 그 안내만 보인다. */}
-              {cameraOn && userId !== null && (
-                <p className="absolute inset-x-[calc(68px-var(--caption-drop)*68)] bottom-[calc(var(--caption-drop)*-16)] text-center text-[12px] leading-4 text-balance text-white/55 [--caption-drop:clamp(0px,calc((env(safe-area-inset-bottom)-11px)*1000),1px)] regular:inset-x-0 regular:-bottom-5 regular:text-[15px] regular:leading-5 short-side-lg:-bottom-6 short-side-lg:text-[18px] short-side-lg:leading-6 landscape-compact:inset-x-[calc(max(env(safe-area-inset-left),env(safe-area-inset-right))+184px)] landscape-compact:top-[calc(env(safe-area-inset-top)+12px)] landscape-compact:bottom-auto">
-                  {t("cameraPrompt.notice")}
-                </p>
+                  className="absolute inset-x-6 top-full h-11 regular:hidden landscape-compact:hidden"
+                >
+                  <SessionLineBanner
+                    copy={bannerCopy}
+                    onOpen={openBannerTarget}
+                    className="items-start pt-1"
+                  />
+                </div>
               )}
-              {/* 심플 모드에서도 공부를 바로 끝낼 수 있게 종료 버튼은 남긴다. */}
-              <div
-                inert={moreMenuOpen}
-                className="landscape-compact:col-start-3 landscape-compact:row-start-3 landscape-compact:self-end landscape-compact:justify-self-end"
-              >
-                <SessionExitButton
-                  onClick={handleRequestExit}
-                  faded={helpVisible}
-                  inactive={moreMenuOpen}
-                />
-              </div>
             </div>
 
             {userId === null && (
-              <p className="mt-3 text-center text-[12px] leading-4 text-white/55 landscape-compact:col-span-full landscape-compact:row-start-4 landscape-compact:justify-self-center">
+              <p className="mt-3 text-center text-[12px] leading-4 text-white/55">
                 {t("submit.unregistered")}
               </p>
             )}
           </div>
 
+          {/* 세션 화면은 Provider 없이도 렌더되므로 닉네임 요청에 공용 queryClient를 직접 건넨다. */}
+          {bannerTargetOpen && userId !== null && (
+            <QueryClientProvider client={queryClient}>
+              <PremiumFakeDoorUserFlow
+                userId={userId}
+                placement="SESSION"
+                onClose={closeBannerTarget}
+              />
+            </QueryClientProvider>
+          )}
+
           {helpVisible && (
             <SessionHelpScreen
+              mode={firstHelpOpen ? "first" : "menu"}
               onComplete={completeHelp}
               onDismiss={dismissHelp}
               returnFocus={helpOpen ? moreTrigger : null}
@@ -1390,7 +1685,7 @@ function RoomSessionScreen({
             }}
             container={sessionSurface}
             returnFocus={subjectReturnFocus}
-            title={t("moreMenu.planner")}
+            title={t("subjectSheet.title")}
             headerExtras={
               <SessionPageHeaderTime
                 focusSec={focusSec}
@@ -1444,7 +1739,7 @@ function RoomSessionScreen({
               if (!open) closePage("back");
             }}
             container={sessionSurface}
-            returnFocus={() => spaceButtonRef.current}
+            returnFocus={() => moreTrigger}
             landscape={pageLandscape}
             applied={appliedSpace}
             userId={userId}
@@ -1453,47 +1748,17 @@ function RoomSessionScreen({
             onVolumeChange={watcher.setLevel}
             onVolumeCommit={watcher.commitLevel}
             onToggleMute={watcher.toggleMute}
+            // 집중 반복 소리가 없어도 비집중 장면에 소리가 있으면 음량을 맞출 수 있게 연다.
+            loopSoundAvailable={loopSoundAvailable || distract.hasSound}
           />
 
-          {/* 처음 열기 전에는 그릴 모드가 없다.
-              끈 뒤에는 끄기 직전 모습으로 밀려 나간다. */}
-          {modeView !== null && (
-            <MultiTimerScreen
-              open={modeOpen}
-              kind={modeKind}
-              kindLocked={modeView.kindLocked}
-              onSwitchKind={(kind) => multiTimer.switchKind(kind)}
-              container={sessionSurface}
-              returnFocus={() => timerButtonRef.current}
-              onClose={closeMode}
-              primaryLabel={modeView.primaryLabel}
-              primaryDisabled={modeView.primaryDisabled}
-              onPrimary={() => multiTimer.pressPrimary()}
-              restartDisabled={modeView.restartDisabled}
-              onRestart={() => multiTimer.restart()}
-            >
-              {modeView.mode?.kind === "timer" && (
-                <TimerPanel
-                  mode={modeView.mode}
-                  remainingMs={modeView.remainingMs}
-                  distracted={modeView.distracted}
-                  onChangeTimerSec={(timerSec) => multiTimer.changeSettings({ timerSec })}
-                  soundOn={modeView.soundOn}
-                  onChangeSoundOn={(on) => multiTimer.setSoundOn(on)}
-                />
-              )}
-              {modeView.mode?.kind === "pomodoro" && (
-                <PomodoroPanel
-                  mode={modeView.mode}
-                  remainingMs={modeView.remainingMs}
-                  distracted={modeView.distracted}
-                  onChangeSettings={(patch) => multiTimer.changeSettings(patch)}
-                  soundOn={modeView.soundOn}
-                  onChangeSoundOn={(on) => multiTimer.setSoundOn(on)}
-                />
-              )}
-            </MultiTimerScreen>
-          )}
+          <SessionTimerSheet
+            open={timerSheetOpen}
+            landscape={timerSheetLandscape}
+            container={sessionSurface}
+            timer={multiTimer}
+            onClose={() => setTimerSheetOpen(false)}
+          />
         </>
       ) : /* 미달 종료 안내 — 순공 1분 미만이면 자동 종료로 끝났든
              수동으로 끝냈든 기록에 남지 않으므로, `여기까지 기록을 저장했어요`도 결과 표시도 모두 사실이 아니다.
@@ -1525,20 +1790,12 @@ function RoomSessionScreen({
           studySec={studySec}
           onSeeResult={() => {
             trackSessionNoticeConfirmed({ notice: "auto_end", roomType: "single" });
-            openResult(phase.sessions, startedAtMs);
+            openResult(phase.sessions, startedAtMs, focusFeatureUsage.hasUsed());
           }}
         />
       ) : (
         <SessionResultFallback phase={phase} onRetry={() => void endAndSubmit()} />
       )}
-
-      {/* 개발 빌드 전용 — 걷어낼 때 지울 두 지점 중 하나가 이 줄이다(나머지 하나는
-          `components/DevVisionFailureNotice.tsx` 파일 자체). 모델 로딩이 최종 실패했을 때
-          프로덕션은 에러 화면 없이 감지만 없는 채로 세션을 계속 진행하고,
-          개발 빌드만 그 사실을 화면에 띄운다 — 조용히 mock처럼 도는 상태를 개발 중에 못 알아채는
-          쪽이 더 위험하기 때문이다. Vite가 프로덕션에서 `import.meta.env.DEV`를 `false`로
-          치환하므로 이 블록과 컴포넌트 모듈이 통째로 번들에서 빠진다. */}
-      {import.meta.env.DEV && <DevVisionFailureNotice detector={visionDetector} />}
 
       {/* 측정 빌드(VITE_PERF_PANEL=1) 전용. 운영 빌드에서는 조건이 false로 접혀 패널 모듈이 번들에서 빠진다. */}
       {import.meta.env.VITE_PERF_PANEL === "1" && <VisionPerfPanel measurement={visionReady} />}
@@ -1577,42 +1834,6 @@ function RoomSessionScreen({
           haptic("medium");
           void endAndSubmit(MANUAL_END_REASON);
         }}
-      />
-      {/* 입장 카메라 확인 창도 종료 확인과 같은 이유로 `phase` 삼항 밖에 둔다.
-          답에 따라 심플 모드일 수도 아닐 수도 있어서 닫히면 항상 화면 탭 전환 버튼으로 초점을 돌린다. */}
-      <CameraOnConfirmDialog
-        open={cameraPromptOpen}
-        container={sessionSurface}
-        title={t("cameraPrompt.title")}
-        description={t("cameraPrompt.description")}
-        notice={t("cameraPrompt.notice")}
-        cancelLabel={t("cameraPrompt.cancel")}
-        confirmLabel={t("cameraPrompt.confirm")}
-        returnFocus={() => simpleToggleRef.current}
-        preview={
-          <div className="relative size-full">
-            <ClonedTrackPreview
-              stream={cameraStream}
-              facing={cameraFacing}
-              targetAspect={previewAspect ?? undefined}
-              faceMask={faceMask}
-            />
-            {faceMaskOn && faceSpot === null && <FaceMaskSearchingBadge />}
-          </div>
-        }
-        // 싱글룸은 영상을 다시 합성하지 않아 어느 기기에서나 쓸 수 있다.
-        faceMask={{
-          supported: true,
-          on: faceMaskOn,
-          onChange: changeFaceMaskOn,
-          emojis: FACE_MASK_EMOJIS,
-          emojiId: faceMaskEmojiId,
-          onEmojiChange: changeFaceMaskEmoji,
-          tooltip: [t("cameraPrompt.faceMaskTooltip")],
-          caption: t("cameraPrompt.faceMaskCaption"),
-        }}
-        onCancel={() => answerCameraPrompt("simple")}
-        onConfirm={() => answerCameraPrompt("camera")}
       />
     </main>
   );
@@ -1671,6 +1892,9 @@ function SessionResultFallback({
     </div>
   );
 }
+
+/** 휴식 끝 OS 알림 예약 id. 휴식마다 같은 id로 덮어써서 예약이 하나만 남는다. */
+const REST_NOTIFICATION_ID = "study-rest";
 
 /**
  * 세션 화면 진입 게이트

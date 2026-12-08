@@ -34,6 +34,7 @@
     "resume": "계속하기",
     "exit": "종료",
     "showCamera": "카메라 보기",
+    "cameraNotice": "카메라 화면은 어디로도 보내지 않아요",
     "camera": {
       "window": "카메라 화면. 방향키로 옮기고 Shift를 함께 누르면 크게 옮겨요",
       "hide": "숨기기",
@@ -50,7 +51,8 @@
       "cameraBody": "끌어서 옮기거나, 숨기거나, 크게 볼 수 있어요",
       "readyTitle": "준비됐어요, 이제 집중해 볼까요?",
       "readyBody": "도움말은 패널의 ? 버튼에서 다시 볼 수 있어요",
-      "continue": "계속하기"
+      "continue": "계속하기",
+      "finishLater": "나중에 하기"
     }
   }
 }

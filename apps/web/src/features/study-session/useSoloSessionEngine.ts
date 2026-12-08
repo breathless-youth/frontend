@@ -1,16 +1,17 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import type { StudySessionResponse, SubjectResponse } from "@focusmakers/types";
+import type { ObservationPayload, StudySessionResponse, SubjectResponse } from "@focusmakers/types";
 
 import { createAmbientUsage } from "@/features/ambient-sound/ambientUsage";
+import { createFocusFeatureUsage } from "@/features/focus-feedback/focusFeatureUsage";
 import { readMeasureMode } from "@/features/measure-mode/measureMode";
 import { createMultiTimerUsage } from "@/features/multi-timer/useMultiTimer";
 import { useMascotLookPrefetch } from "@/features/points/model/prefetchMyMascotLook";
 import { createTimelapseRecorder } from "@/features/timelapse/timelapseRecorder";
 import type { TimelapseAspect } from "@/features/timelapse/timelapseSettings";
 import { loadTimelapseSettings } from "@/features/timelapse/timelapseSettings";
-import type { SessionDisplayEnd } from "@/lib/amplitude";
+import { trackStudySessionYawned, type SessionDisplayEnd } from "@/lib/amplitude";
 import { queryClient } from "@/lib/queryClient";
 import { hasTokenSource } from "@/lib/userId";
 
@@ -19,6 +20,7 @@ import { createMockCameraAdapter } from "./adapters/cameraAdapter";
 import { createDeviceHandlingDetector } from "./adapters/deviceHandlingDetector";
 import { combineFocusDetectors, createMockFocusDetector } from "./adapters/focusDetector";
 import { createMediaStreamCameraAdapter } from "./adapters/mediaStreamCamera";
+import { createTouchDetector } from "./adapters/touchDetector";
 import { completedTaskIdsSince } from "./completedTasks";
 import { resolveDevDetectorOverride } from "./devMockDetector";
 import { createDisplayUsage } from "./displayUsage";
@@ -50,6 +52,15 @@ export interface SoloSessionEngineOptions {
   readonly timelapseAspect?: TimelapseAspect;
   /** 저장한 측정 방식과 상관없이 카메라 없이 여는 세션 */
   readonly forceTimer?: boolean;
+  /**
+   * 새 세션을 열기 전에 셀 카운트다운 길이(초)
+   *
+   * 카메라로 재는 새 세션에만 쓰고, 그동안 감지 모델을 미리 불러온다.
+   * 세는 쪽이 끝나면 `startStudying`을 부른다.
+   */
+  readonly countdownSeconds?: number;
+  /** 카메라를 아직 켜지 않는다. 카메라 권한 답을 기다리는 세션이 쓴다. */
+  readonly holdCamera?: boolean;
   /** 개발 빌드에서 콘솔 감지기를 고르는 이름 */
   readonly devDetector?: string | null;
   /** 시작 전에 열어 둔 카메라. 카메라로 측정하는 세션이면 새로 열지 않고 이것을 쓴다. */
@@ -58,8 +69,12 @@ export interface SoloSessionEngineOptions {
   readonly invite?: string | null;
   /** 카메라 꺼짐과 전환 결과를 알리는 토스트 */
   readonly notify: (message: string) => void;
-  /** 저장이 끝난 세션을 결과 화면으로 넘긴다. */
-  readonly onResult: (sessions: StudySessionResponse[], startedAtMs: number) => void;
+  /** 저장이 끝난 세션을 결과 화면으로 넘긴다. `focusFeaturesUsed`는 결과 설문 대상인지다. */
+  readonly onResult: (
+    sessions: StudySessionResponse[],
+    startedAtMs: number,
+    focusFeaturesUsed: boolean,
+  ) => void;
 }
 
 /**
@@ -67,8 +82,8 @@ export interface SoloSessionEngineOptions {
  *
  * 휴대폰 세션 화면과 PC 홈이 함께 쓰는 세션 로직이고, 그리는 코드는 쓰는 쪽에 남는다.
  * 결과로 가는 길과 알리는 방법은 쓰는 쪽이 함수로 넘겨서 휴대폰은 지금 이동 코드를 그대로 넘긴다.
- * 세션 훅처럼 마운트하면 세션이 시작되고, 세션을 여는 옵션(카메라, 측정 방식, 복원값, 처음 과목)은 처음 한 번만 읽는다.
- * invite, notify, onResult는 렌더마다 최신 값을 쓴다.
+ * 세션 훅처럼 마운트하면 세션이 시작되고, 세션을 여는 옵션(카메라, 측정 방식, 복원값, 처음 과목, 카운트다운)은 처음 한 번만 읽는다.
+ * holdCamera, invite, notify, onResult는 렌더마다 최신 값을 쓴다.
  */
 export function useSoloSessionEngine(options: SoloSessionEngineOptions) {
   const { userId, restored, invite = null, notify } = options;
@@ -127,24 +142,39 @@ export function useSoloSessionEngine(options: SoloSessionEngineOptions) {
     "single",
     timelapse.photoTap,
   );
+  // 카운트다운은 감지 모델을 미리 불러오고 카메라 앞에 자리 잡을 시간이라 카메라 없는 세션과 이어받은 세션은 바로 시작한다.
+  const [countdownSeconds] = useState(() =>
+    restored === null && cameraOn ? (options.countdownSeconds ?? 0) : 0,
+  );
+  useEffect(() => {
+    if (countdownSeconds > 0) {
+      visionDetector.preload();
+    }
+  }, [countdownSeconds, visionDetector]);
   /**
-   * 카메라(`AWAY`·`PHONE`)와 가속도 센서(`DEVICE`).
-   * 담당 트리거가 겹치지 않으므로 하나로 묶어 훅에 넘긴다.
+   * 카메라(`AWAY`·`PHONE`·졸음·공부 증거), 가속도 센서(`DEVICE`), 화면 터치(`TOUCH`).
+   * 담당 출처가 겹치지 않으므로 하나로 묶어 훅에 넘긴다. 화면 터치는 소셜룸에 넣지 않는다. 채팅처럼 공부 중에도 화면을 자주 만진다.
    * 센서 정지 시점은 "카메라 추론 정지와 동일한 시점"이다.
    */
   const [sensorDetector] = useState(() =>
     cameraOn
-      ? combineFocusDetectors([visionDetector, createDeviceHandlingDetector()])
+      ? combineFocusDetectors([
+          visionDetector,
+          createDeviceHandlingDetector(),
+          createTouchDetector(),
+        ])
       : createMockFocusDetector(),
   );
   const detector = devDetector ?? sensorDetector;
   // 제출 시점에 읽을 과목 목록 — 쓰는 쪽이 커밋마다 최신 값으로 덮는다.
   const subjectsListRef = useRef<SubjectResponse[]>([]);
+  // 결과 설문 대상 여부. 배경음을 틀었거나 공부 중 공간 영상을 보여 준 공부만 묻는다.
+  const [focusFeatureUsage] = useState(createFocusFeatureUsage);
   /**
    * 배경음 재생 누적 시간 그릇 — 두 훅 사이에 순환이 생기지 않게 여기서 만들어 양쪽에
    * 넘긴다. 세션 훅은 종료 시점에 `snapshot`만 읽고, 배경음 훅이 `start`/`stop`을 부른다.
    */
-  const [ambientUsage] = useState(() => createAmbientUsage(Date.now));
+  const [ambientUsage] = useState(() => createAmbientUsage(Date.now, focusFeatureUsage.markUsed));
   // 배경음 그릇과 같은 까닭으로 여기서 만들어 세션 훅과 타이머 훅에 함께 넘긴다.
   const [multiTimerUsage] = useState(createMultiTimerUsage);
   // 화면 표시 모드별 머문 시간. 세션은 심플 모드로 시작한다.
@@ -156,11 +186,34 @@ export function useSoloSessionEngine(options: SoloSessionEngineOptions) {
       faceMask: false,
     },
   );
+  /**
+   * 세션 중 하품. 감지기가 하품 하나를 끝낼 때마다 모으고 계측을 보낸다. 세션 훅이 스냅샷·제출 때 읽는다.
+   * 이어받은 세션은 서버에 남은 하품부터 시작한다 — 스냅샷이 목록을 통째로 덮어써서 빈 목록으로 시작하면 지워진다.
+   */
+  const yawnsRef = useRef<ObservationPayload[]>(restored?.observations ?? []);
+  useEffect(
+    () =>
+      visionDetector.subscribeYawn((yawn) => {
+        yawnsRef.current = [
+          ...yawnsRef.current,
+          {
+            type: "YAWN",
+            startedAt: new Date(yawn.startedAtMs).toISOString(),
+            endedAt: new Date(yawn.endedAtMs).toISOString(),
+          },
+        ];
+        trackStudySessionYawned(yawn);
+      }),
+    [visionDetector],
+  );
   const session = useStudyRoomSession(userId, {
     camera,
+    // 카메라 없는 세션은 열 카메라가 없어 붙들지 않는다.
+    holdCamera: cameraOn && options.holdCamera === true,
     detector,
     restored,
     resumeAway: options.resumeAway,
+    countdown: countdownSeconds > 0,
     keepMeasuringWhenHidden: options.keepMeasuringWhenHidden,
     initialSubjectId: options.initialSubjectId,
     // 과목 목록은 쓰는 쪽이 들고 있어 제출 시점에 ref로 읽는다(옵션 주석 참고).
@@ -172,15 +225,21 @@ export function useSoloSessionEngine(options: SoloSessionEngineOptions) {
     ambientSoundPlays: ambientUsage.soundSeconds,
     multiTimerUsage: multiTimerUsage.snapshot,
     displayUsage: () => ({ ...displayUsage.snapshot(), ...displayContextRef.current }),
+    getObservations: () => yawnsRef.current,
     onEnded: cameraOn ? timelapse.finish : undefined,
     onCameraLost: () => notify(t("cameraToast.cameraOff")),
     source: cameraOn ? "MEASURED" : "TIMER",
   });
   const { startedAtMs, phase, sessionState, focusSec, endReason } = session;
+  const counting = phase.name === "counting";
+  useLayoutEffect(() => {
+    focusFeatureUsage.bindSession(userId, startedAtMs);
+  }, [focusFeatureUsage, startedAtMs, userId]);
   // 이어받은 세션은 같은 시작 시각이라 같은 타임랩스에 이어 찍는다.
+  // 카운트다운 동안의 시작 시각은 임시라서, 실제로 시작한 뒤에 연다.
   useEffect(() => {
-    if (cameraOn) timelapse.begin(startedAtMs);
-  }, [cameraOn, startedAtMs, timelapse]);
+    if (cameraOn && !counting) timelapse.begin(startedAtMs);
+  }, [cameraOn, counting, startedAtMs, timelapse]);
   // 결과 화면은 이 문서에서 웹 라우터 이동으로 열려 같은 캐시를 쓴다. 그 화면이 그릴 내 마스코트 모습을 미리 받는다.
   const prefetchMascotLook = useMascotLookPrefetch(queryClient, userId);
   /**
@@ -196,13 +255,12 @@ export function useSoloSessionEngine(options: SoloSessionEngineOptions) {
    *
    * | 상황             | 카메라 | 추론 |
    * | ---------------- | ------ | ---- |
-   * | 일시정지         | 유지   | 정지 |
+   * | 일시정지         | 끔     | 정지 |
    * | 카메라 전환 중   | 재연결 | 정지 |
    * | 세션 종료·제출   | 훅이 정리 | 정지 |
    *
-   * 일시정지에서 스트림을 끄지 않는 이유는 셋이다 — Figma가 프리뷰를 그대로 보여주고,
-   * 배터리 주 소모원은 카메라 피드가 아니라 추론이며, 스트림을 끄면 재개 시 `getUserMedia`
-   * 재호출로 1~2초 공백이 생겨 그 구간이 측정되지 않는다.
+   * 일시정지에서는 표시등과 배터리를 위해 카메라도 끈다(`useStudyRoomSession`의 `cameraHeld`).
+   * 대가로 재개 직후 `getUserMedia`를 다시 부르는 1~2초는 프레임이 없어 판정을 건너뛴다.
    *
    * `start`/`stop`은 멱등이라 훅이 마운트 시 부르는 `detector.start()`와 겹쳐도 안전하다.
    */
@@ -219,6 +277,7 @@ export function useSoloSessionEngine(options: SoloSessionEngineOptions) {
    * 세션 이탈 — 모델과 GPU 컨텍스트를 해제한다.
    * `stop()`은 추론만 멈추고 모델을 들고 있으므로 이게 없으면 wasm 힙과 GPU 컨텍스트가 orphan이 된다
    * (브라우저가 컨텍스트 개수를 제한한다).
+   * 감지기를 만든 이 훅이 닫으므로 카운트다운 중에 나가도 해제되고, 카운트다운이 끝날 때는 닫지 않는다.
    * 로딩 중에 언마운트돼도 뒤늦게 도착한 detector를 닫는다(멱등).
    */
   useEffect(() => {
@@ -241,7 +300,7 @@ export function useSoloSessionEngine(options: SoloSessionEngineOptions) {
 
   // 결과로 가는 함수는 쓰는 쪽이 렌더마다 새로 줄 수 있어 effect 의존성에 넣지 않는다.
   const showResult = useEffectEvent((sessions: StudySessionResponse[]) => {
-    options.onResult(sessions, startedAtMs);
+    options.onResult(sessions, startedAtMs, focusFeatureUsage.hasUsed());
   });
   /**
    * `공부 종료` 경로
@@ -296,6 +355,8 @@ export function useSoloSessionEngine(options: SoloSessionEngineOptions) {
     videoRef,
     visionDetector,
     visionReady,
+    countdownSeconds,
+    focusFeatureUsage,
     ambientUsage,
     multiTimerUsage,
     displayUsage,

@@ -7,6 +7,7 @@ import type { HandlerMessage } from "@focusmakers/types";
 import { RemoteScreen } from "../../components/RemoteScreen";
 import { handleAppLockMessage } from "../../lib/appLock/appLockRelay";
 import { createDeviceMotionSource } from "../../lib/deviceMotionSource";
+import { applyLiveActivitySnapshot, endLiveActivity } from "../../lib/liveActivity";
 import { type BridgeReply, handleBridgeMessage } from "../../lib/nativeBridgeHandler";
 import { lockPortrait, unlockForSession } from "../../lib/orientation";
 import { setSessionInviteHandler } from "../../lib/sessionInvite";
@@ -29,10 +30,11 @@ import { markSessionOpen } from "../../lib/sessionPresence";
  *   — 기기 조작(`DEVICE`) 감지는 세션에서만 쓰므로 공용 핸들러가 아니라 이 화면이 센서 수명을 소유한다(아래 `motionSource` 주석).
  */
 export default function SessionRoomScreen() {
-  const { id, initialSubjectId, measureMode } = useLocalSearchParams<{
+  const { id, initialSubjectId, measureMode, cameraPermission } = useLocalSearchParams<{
     id: string;
     initialSubjectId?: string;
     measureMode?: string;
+    cameraPermission?: string;
   }>();
   const subject =
     typeof initialSubjectId === "string" &&
@@ -44,6 +46,8 @@ export default function SessionRoomScreen() {
   const extraQuery = {
     ...(subject === undefined ? {} : { initialSubjectId: subject }),
     ...(measureMode === "timer" ? { measureMode } : {}),
+    // 권한을 묻지 않고 연 세션이라 웹이 가이드 끝에서 묻는다.
+    ...(cameraPermission === "later" ? { cameraPermission } : {}),
   };
   /**
    * 기기 조작(`DEVICE`) 감지용 가속도 센서
@@ -75,6 +79,9 @@ export default function SessionRoomScreen() {
   // 세션 중에 업데이트 알림창이 끼어들지 않게 화면이 떠 있음을 알린다.
   useEffect(() => markSessionOpen("single"), []);
 
+  // 웹뷰가 끝내라는 상태를 보내기 전에 사라져도 잠금화면 표시가 남지 않게 화면이 닫힐 때 끝낸다.
+  useEffect(() => endLiveActivity, []);
+
   /**
    * 화면이 닫힐 때 방해 앱 잠금 해제
    *
@@ -96,11 +103,12 @@ export default function SessionRoomScreen() {
   /**
    * 세션 전용 브리지 확장
    *
-   * — `motion-sensor`만 여기서 받고 나머지는 전부 공용 `handleBridgeMessage`에 그대로 넘긴다.
+   * `motion-sensor`와 `live-activity`만 여기서 받고 나머지는 전부 공용 `handleBridgeMessage`에 그대로 넘긴다.
    * 공용 핸들러에 넣지 않는 이유:
    * 센서 구독은 이 화면의 수명에 묶여야 한다.
    * 웹이 보내는 `motion-sensor: false`는 일시정지·카메라 전환에만 오고, WebView가 통째로 사라지는 경로(모달 닫기)에서는 오지 않는다
    * — 그 정리는 아래 effect의 cleanup이 맡는다.
+   * 잠금화면 공부 표시도 싱글룸에서만 그리고 이 화면이 닫히면 끝나야 해서 같은 이유로 여기서 받는다.
    */
   const handleMessage = (message: HandlerMessage, reply: BridgeReply) => {
     replyRef.current = reply;
@@ -110,6 +118,10 @@ export default function SessionRoomScreen() {
       } else {
         motionSource.stop();
       }
+      return;
+    }
+    if (message.type === "live-activity") {
+      applyLiveActivitySnapshot(message.session, message.atMs);
       return;
     }
     handleBridgeMessage(message, reply);
@@ -166,7 +178,11 @@ export default function SessionRoomScreen() {
         testID="session-webview"
         path={`/room/${id ?? "1"}`}
         extraQuery={extraQuery}
+        // 첫 세션 가이드와 공간 바탕(`SIMPLE_BACKGROUND_COLOR`)과 같은 색이다. 일반 세션은 걷히며 조금 밝아진다.
         backgroundColor="#0B0F14"
+        // 웹이 세션 화면을 그렸다고 알릴 때까지 스피너 없이 배경만 덮었다가 서서히 걷는다.
+        splash={null}
+        waitForWebReady
         blockHardwareBack
         onBridgeMessage={handleMessage}
       />

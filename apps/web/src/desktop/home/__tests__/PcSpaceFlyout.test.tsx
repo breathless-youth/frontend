@@ -80,7 +80,7 @@ describe("PcSpaceFlyout", () => {
     expect(screen.getByRole("group", { name: "홈 도구" })).toBeInTheDocument();
   });
 
-  it("공간을 누르면 세션 시트와 같은 탭 줄과 검색창으로 목록을 열고 버튼에 열림을 표시한다", async () => {
+  it("공간을 누르면 세션 시트와 같은 탭 줄과 검색 버튼으로 목록을 열고 버튼에 열림을 표시한다", async () => {
     const trigger = renderRail();
     expect(trigger).toHaveAttribute("aria-expanded", "false");
 
@@ -90,7 +90,9 @@ describe("PcSpaceFlyout", () => {
     // 홈을 막지 않는 창이라 보조 기술에 모달로 알리지 않는다.
     expect(dialog).not.toHaveAttribute("aria-modal", "true");
     expect(screen.getByRole("tablist")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "공간 검색" }));
     expect(screen.getByRole("searchbox")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "검색 닫기" }));
     await userEvent.click(screen.getByRole("tab", { name: "이미지" }));
     expect(screen.getByRole("button", { name: "심플", pressed: true })).toBeInTheDocument();
   });
@@ -105,11 +107,11 @@ describe("PcSpaceFlyout", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("닫기를 누르면 닫히고 공간 버튼으로 포커스가 돌아온다", async () => {
+  it("뒤로 가기를 누르면 닫히고 공간 버튼으로 포커스가 돌아온다", async () => {
     const trigger = renderRail();
     await openFlyout(trigger);
 
-    await userEvent.click(screen.getByRole("button", { name: "닫기" }));
+    await userEvent.click(screen.getByRole("button", { name: "뒤로 가기" }));
 
     await expectClosed();
     expect(trigger).toHaveFocus();

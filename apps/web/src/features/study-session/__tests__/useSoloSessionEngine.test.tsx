@@ -134,7 +134,7 @@ describe("useSoloSessionEngine", () => {
       await result.current.endAndSubmit();
     });
 
-    expect(onResult).toHaveBeenCalledExactlyOnceWith([SESSION], result.current.startedAtMs);
+    expect(onResult).toHaveBeenCalledExactlyOnceWith([SESSION], result.current.startedAtMs, false);
   });
 
   it("순공이 기준보다 짧으면 결과로 넘기지 않는다", async () => {

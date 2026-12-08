@@ -119,7 +119,7 @@ export function PcSessionGuide({
           <div className="flex justify-end gap-2 pt-2">
             {!last && (
               <Button variant="ghost" className="min-h-11 px-4" onClick={onClose}>
-                {t("study-session:help.finishLater")}
+                {t("session.guide.finishLater")}
               </Button>
             )}
             <Button

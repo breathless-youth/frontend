@@ -34,6 +34,7 @@
     "resume": "Resume",
     "exit": "End",
     "showCamera": "Show camera",
+    "cameraNotice": "Your camera view isn't sent anywhere",
     "camera": {
       "window": "Camera view. Use the arrow keys to move it, or hold Shift to move it farther",
       "hide": "Hide",
@@ -50,7 +51,8 @@
       "cameraBody": "You can drag it, hide it, or enlarge it",
       "readyTitle": "You're all set. Ready to focus?",
       "readyBody": "Open this guide again anytime with the ? button on the panel",
-      "continue": "Continue"
+      "continue": "Continue",
+      "finishLater": "Maybe later"
     }
   }
 }

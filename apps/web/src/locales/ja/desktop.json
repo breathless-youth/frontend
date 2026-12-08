@@ -34,6 +34,7 @@
     "resume": "再開",
     "exit": "終了",
     "showCamera": "カメラを表示",
+    "cameraNotice": "カメラの映像はどこにも送信されません",
     "camera": {
       "window": "カメラ画面。矢印キーで移動し、Shiftキーと一緒に押すと大きく移動します",
       "hide": "非表示",
@@ -50,7 +51,8 @@
       "cameraBody": "ドラッグで移動したり、非表示にしたり、拡大したりできます",
       "readyTitle": "準備ができました。さあ、集中しましょう",
       "readyBody": "このヘルプはパネルの？ボタンからいつでも見られます",
-      "continue": "続ける"
+      "continue": "続ける",
+      "finishLater": "あとで"
     }
   }
 }
