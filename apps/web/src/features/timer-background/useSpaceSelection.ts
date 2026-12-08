@@ -65,7 +65,8 @@ export function useSpaceSelection(
     next: TimerBackgroundSelection,
     options?: { localOnly?: boolean },
   ): Promise<boolean> {
-    const previous = space;
+    // 연 뒤에 다른 탭에서 바꿨을 수 있어 처음 읽은 값이 아니라 지금 기기 값으로 되돌린다.
+    const previous = readTimerBackground();
     if (!commitSpace(next)) {
       return false;
     }

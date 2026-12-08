@@ -5,7 +5,12 @@ import { putTimerBackground } from "@/lib/pointsApi";
 import { RAIN_SPACE } from "@/test/spaceFixtures";
 
 import { isMemberUser } from "../spaceCatalogQuery";
-import { readTimerBackground, SIMPLE_BACKGROUND } from "../timerBackground";
+import {
+  readTimerBackground,
+  SIMPLE_BACKGROUND,
+  type TimerBackgroundSelection,
+  writeTimerBackground,
+} from "../timerBackground";
 import { useSpaceSelection } from "../useSpaceSelection";
 
 vi.mock("@/lib/pointsApi", async (importOriginal) => ({
@@ -56,5 +61,18 @@ describe("useSpaceSelection", () => {
 
     expect(saved).toBe(false);
     expect(result.current.space).toEqual(SIMPLE_BACKGROUND);
+  });
+
+  it("연 뒤에 다른 탭에서 바꾼 공간이 있으면 저장이 실패할 때 그 공간으로 되돌린다", async () => {
+    vi.mocked(putTimerBackground).mockRejectedValueOnce(new Error("down"));
+    const { result } = renderHook(() => useSpaceSelection(1));
+    const otherTab: TimerBackgroundSelection = { kind: "photo", photoId: "other-tab" };
+    writeTimerBackground(otherTab);
+
+    await act(async () => {
+      await result.current.applySpace(RAIN_SPACE);
+    });
+
+    expect(readTimerBackground()).toEqual(otherTab);
   });
 });
