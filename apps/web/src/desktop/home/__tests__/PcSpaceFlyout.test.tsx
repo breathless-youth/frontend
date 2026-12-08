@@ -107,11 +107,12 @@ describe("PcSpaceFlyout", () => {
     expect(trigger).toHaveFocus();
   });
 
-  it("뒤로 가기를 누르면 닫히고 공간 버튼으로 포커스가 돌아온다", async () => {
+  it("뒤로 가기 대신 닫기 버튼을 두고, 누르면 닫히고 공간 버튼으로 포커스가 돌아온다", async () => {
     const trigger = renderRail();
     await openFlyout(trigger);
+    expect(screen.queryByRole("button", { name: "뒤로 가기" })).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "뒤로 가기" }));
+    await userEvent.click(screen.getByRole("button", { name: "닫기" }));
 
     await expectClosed();
     expect(trigger).toHaveFocus();

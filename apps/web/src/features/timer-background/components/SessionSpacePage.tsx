@@ -1,11 +1,11 @@
-import { ChevronLeft, CircleX, ImagePlus, Search, Trash2, Volume2, VolumeX } from "lucide-react";
+import { ChevronLeft, CircleX, ImagePlus, Search, Trash2, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { SheetTitle } from "@/components/ui/sheet";
+import { SheetClose, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UnusablePhotoError } from "@/features/profile/prepareProfilePhoto";
 import { ExpandGlyph } from "@/features/study-session/components/SessionControlButtons";
@@ -94,6 +94,12 @@ export interface SpaceContentProps extends Pick<
 > {
   /** 적용 이벤트에 실을 화면 */
   surface: SpaceSurface;
+  /**
+   * 머리 왼쪽 뒤로 가기 대신 오른쪽 닫기 버튼으로 닫는다.
+   *
+   * 옆에서 열리는 PC 패널은 돌아갈 앞 화면이 없어 닫기로 둔다.
+   */
+  closeButton?: boolean;
 }
 
 /**
@@ -136,9 +142,10 @@ export function SpaceContent({
   onVolumeCommit,
   onToggleMute,
   surface,
+  closeButton = false,
   loopSoundAvailable,
 }: SpaceContentProps) {
-  const { t } = useTranslation(["study-session", "profile"]);
+  const { t } = useTranslation(["study-session", "profile", "common"]);
   const [tab, setTab] = useState<SpaceTab>("video");
   const [chip, setChip] = useState("all");
   const [text, setText] = useState("");
@@ -509,6 +516,20 @@ export function SpaceContent({
     });
     searchButtonRef.current?.focus();
   }
+  const searchButton = (className: string) => (
+    <button
+      type="button"
+      ref={searchButtonRef}
+      aria-label={t("space.search")}
+      onClick={openSearch}
+      className={cn(
+        "flex size-11 shrink-0 items-center justify-center text-(--session-dialog-title) focus-visible:ring-2 focus-visible:ring-(--state-focus) focus-visible:outline-none",
+        className,
+      )}
+    >
+      <Search className="size-5" aria-hidden="true" />
+    </button>
+  );
   const header = searching ? (
     <div
       className={cn(
@@ -562,24 +583,24 @@ export function SpaceContent({
         )}
       </div>
     </div>
+  ) : closeButton ? (
+    <div className="flex h-13 shrink-0 items-center pr-1 pl-6">
+      <SheetTitle className="truncate text-[17px] leading-5.25 font-bold tracking-normal text-(--session-dialog-title)">
+        {t("space.title")}
+      </SheetTitle>
+      {searchButton("ml-auto")}
+      <SheetClose
+        aria-label={t("common:actions.close")}
+        className="flex size-11 shrink-0 items-center justify-center text-(--session-dialog-title) focus-visible:ring-2 focus-visible:ring-(--state-focus) focus-visible:outline-none"
+      >
+        <X className="size-5" aria-hidden="true" />
+      </SheetClose>
+    </div>
   ) : (
     <SessionPageHeader
       title={t("space.title")}
-      extras={
-        <button
-          type="button"
-          ref={searchButtonRef}
-          aria-label={t("space.search")}
-          onClick={openSearch}
-          // 돋보기 오른쪽 끝을 아래 탭과 목록의 오른쪽 끝에 맞춘다.
-          className={cn(
-            "ml-auto flex size-11 shrink-0 items-center justify-center text-(--session-dialog-title) focus-visible:ring-2 focus-visible:ring-(--state-focus) focus-visible:outline-none",
-            landscape ? "-mr-3" : "mr-2",
-          )}
-        >
-          <Search className="size-5" aria-hidden="true" />
-        </button>
-      }
+      // 돋보기 오른쪽 끝을 아래 탭과 목록의 오른쪽 끝에 맞춘다.
+      extras={searchButton(cn("ml-auto", landscape ? "-mr-3" : "mr-2"))}
     />
   );
 

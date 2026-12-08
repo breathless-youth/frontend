@@ -83,7 +83,7 @@ export function PcSpaceFlyout({
         // 레일(왼쪽 24 + 폭 88) 오른쪽 12px에서 시작해 상자 아래 16px까지 닿는다.
         className="absolute top-6 bottom-4 left-31 flex w-95 max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-xl border-0 bg-muted p-0 text-foreground shadow-sb-card sm:rounded-xl"
       >
-        {/* 제목·뒤로 가기·검색 머리는 본문이 그리고, 그 제목이 창 이름이 된다. */}
+        {/* 제목·검색·닫기 머리는 본문이 그리고, 그 제목이 창 이름이 된다. */}
         <SessionPageOpenScope open={open}>
           <SpaceContent
             landscape={false}
@@ -97,6 +97,7 @@ export function PcSpaceFlyout({
             // 월페이퍼는 반복 공간 소리를 내지 않아 음량은 감독 공간에서만 쓴다.
             loopSoundAvailable={false}
             surface="pc_home"
+            closeButton
           />
         </SessionPageOpenScope>
       </DialogContent>
