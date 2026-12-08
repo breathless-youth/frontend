@@ -35,6 +35,8 @@ export interface PcCameraWindowProps {
   /** 겹친 창 사이의 층 */
   layer: number;
   hideButtonRef?: Ref<HTMLButtonElement>;
+  /** 공부 시작까지 남은 초. 세는 동안만 넘긴다. */
+  countdown?: number | null;
 }
 
 /**
@@ -59,6 +61,7 @@ export function PcCameraWindow({
   onActivate,
   layer,
   hideButtonRef,
+  countdown = null,
 }: PcCameraWindowProps) {
   const { t } = useTranslation("desktop");
   const { ref, right, top, handleProps } = useStudyPanel({
@@ -97,6 +100,14 @@ export function PcCameraWindow({
       )}
     >
       <CameraPreviewSurface stream={stream} facing={facing} videoRef={videoRef} />
+      {countdown !== null && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 grid place-items-center bg-black/35 text-5xl font-bold text-white tabular-nums [text-shadow:0_2px_12px_rgba(0,0,0,0.45)]"
+        >
+          {countdown}
+        </div>
+      )}
       <div className="absolute top-2 right-2 flex gap-1">
         <button
           ref={hideButtonRef}

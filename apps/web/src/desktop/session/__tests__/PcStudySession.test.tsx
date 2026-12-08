@@ -12,6 +12,7 @@ import type { HomeV3ContentProps } from "@/features/home-v3/homeV3ContentTypes";
 import { writeMeasureMode } from "@/features/measure-mode/measureMode";
 import { createMockCameraAdapter } from "@/features/study-session/adapters/cameraAdapter";
 import type { RestoredSession } from "@/features/study-session/restoreActiveSession";
+import { setSessionCountdownSecondsForTest } from "@/features/study-session/sessionCountdown";
 import { markSessionGuideSeen, sessionGuideState } from "@/features/study-session/sessionGuide";
 import { submitStudySession } from "@/features/study-session/submitStudySession";
 import { createTimelapseRecorder } from "@/features/timelapse/timelapseRecorder";
@@ -407,6 +408,64 @@ describe("PcStudySession 카메라 창", () => {
       screen.queryByRole("group", { name: i18n.t("desktop:session.camera.window") }),
     ).toBeNull();
     expect(screen.queryByText(i18n.t("desktop:session.cameraNotice"))).toBeNull();
+  });
+});
+
+describe("PcStudySession 시작 카운트다운", () => {
+  const camera = () => ({ key: 1, resume: false, camera: createMockCameraAdapter() });
+  // 가이드 창이 뜨면 뒤 화면이 접근성 트리에서 빠져 역할로 찾지 않는다.
+  const cameraWindow = () => document.querySelector<HTMLElement>('[data-pc-guide="camera"]')!;
+  const pauseButton = () =>
+    screen.getByRole("button", { name: i18n.t("desktop:session.pause"), hidden: true });
+
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  beforeEach(() => {
+    writeMeasureMode("camera");
+    setSessionCountdownSecondsForTest(3);
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    setSessionCountdownSecondsForTest(0);
+  });
+
+  it("새 관리 모드 세션은 카메라 창 안에서 3초를 센 뒤 공부를 시작한다", async () => {
+    markSessionGuideSeen(7);
+    renderSession(camera());
+
+    expect(within(cameraWindow()).getByText("3")).toBeInTheDocument();
+    expect(
+      screen.getByText(i18n.t("study-session:countdown.srUntilStart", { seconds: 3 })),
+    ).toBeInTheDocument();
+    expect(pauseButton()).toBeDisabled();
+
+    await advance(3000);
+
+    expect(within(cameraWindow()).queryByText("1")).not.toBeInTheDocument();
+    expect(pauseButton()).toBeEnabled();
+  });
+
+  it("처음 보는 계정은 가이드를 닫을 때까지 세지 않는다", async () => {
+    renderSession(camera());
+    expect(
+      screen.getByRole("dialog", { name: i18n.t("desktop:session.guide.welcomeTitle") }),
+    ).toBeInTheDocument();
+
+    await advance(5000);
+    expect(within(cameraWindow()).queryByText("3")).not.toBeInTheDocument();
+    expect(pauseButton()).toBeDisabled();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: i18n.t("desktop:session.guide.finishLater") }),
+    );
+    expect(within(cameraWindow()).getByText("3")).toBeInTheDocument();
+
+    await advance(3000);
+    expect(pauseButton()).toBeEnabled();
   });
 });
 

@@ -25,12 +25,14 @@ import { NoFocusEndNotice } from "@/features/study-session/components/NoFocusEnd
 import { SessionResumeDialog } from "@/features/study-session/components/SessionResumeDialog";
 import { SessionConfirmDialog } from "@/features/study-session/components/SessionConfirmDialog";
 import { DESKTOP_DETECTION_PARAMS } from "@/features/study-session/detection";
+import { sessionCountdownSeconds } from "@/features/study-session/sessionCountdown";
 import type { CameraView } from "@/features/study-session/displayUsage";
 import { exitConfirmDescription } from "@/features/study-session/formatDuration";
 import type { RestoredSession } from "@/features/study-session/restoreActiveSession";
 import { markSessionGuideSeen, sessionGuideState } from "@/features/study-session/sessionGuide";
 import { type DistractionTrigger, MANUAL_END_REASON } from "@/features/study-session/sessionState";
 import { sessionSurfaceStyle } from "@/features/study-session/sessionTheme";
+import { useSessionCountdown } from "@/features/study-session/useSessionCountdown";
 import { useSessionGate } from "@/features/study-session/useSessionGate";
 import {
   autoEndNoticeVisible,
@@ -213,6 +215,8 @@ function PcSessionScreen({
     displayContextRef,
     subjectSelection,
     selectSubject,
+    countdownSeconds,
+    startStudying,
     pause,
     resume,
     endAndSubmit,
@@ -227,6 +231,7 @@ function PcSessionScreen({
     // PC 웹캠은 늘 가로라 저장한 세로 비율로 찍으면 위아래가 잘린다.
     timelapseAspect: "16:9",
     detectionParams: DESKTOP_DETECTION_PARAMS,
+    countdownSeconds: sessionCountdownSeconds(),
     notify: showToast,
     // PC 결과 창은 결과 설문을 띄우지 않아 설문 대상 여부는 넘기지 않는다.
     onResult: (sessions, at) => onResult(sessions, at),
@@ -292,6 +297,9 @@ function PcSessionScreen({
   const [guide, setGuide] = useState<"first" | "help" | null>(() =>
     cameraOn && userId !== null && sessionGuideState(userId) !== "seen" ? "first" : null,
   );
+  // 처음 가이드는 카운트다운 앞에 떠서, 닫을 때까지 세지 않는다.
+  const countdownLeft = useSessionCountdown(countdownSeconds, startStudying, guide === "first");
+  const countdownShown = phase.name === "counting" && guide !== "first";
   const pausedBeforeGuideRef = useRef(false);
   const pauseRef = useRef<HTMLButtonElement>(null);
   // 보는 동안 순공이 흐르지 않게 멈추고, 원래 멈춰 있었으면 닫아도 풀지 않는다.
@@ -428,7 +436,13 @@ function PcSessionScreen({
           onActivate={() => setFront("camera")}
           layer={cameraExpanded ? 5 : front === "camera" ? 12 : 10}
           hideButtonRef={hideCameraRef}
+          countdown={countdownShown ? countdownLeft : null}
         />
+      )}
+      {countdownShown && (
+        <span className="sr-only" aria-live="polite">
+          {t("countdown.srUntilStart", { seconds: countdownLeft })}
+        </span>
       )}
       <div ref={setDialogLayer} style={sessionSurfaceStyle} className="theme-dark" />
       <SessionConfirmDialog
@@ -442,7 +456,7 @@ function PcSessionScreen({
         onCancel={cancelExit}
         onConfirm={confirmExit}
       />
-      {guide !== null && studying && (
+      {guide !== null && (studying || phase.name === "counting") && (
         <PcSessionGuide box={box} onClose={closeGuide} returnFocus={() => pauseRef.current} />
       )}
       {phase.name === "done" && endedWithoutFocus && (
