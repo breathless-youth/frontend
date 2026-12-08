@@ -24,6 +24,7 @@ import { AutoEndNotice } from "@/features/study-session/components/AutoEndNotice
 import { NoFocusEndNotice } from "@/features/study-session/components/NoFocusEndNotice";
 import { SessionResumeDialog } from "@/features/study-session/components/SessionResumeDialog";
 import { SessionConfirmDialog } from "@/features/study-session/components/SessionConfirmDialog";
+import { DESKTOP_DETECTION_PARAMS } from "@/features/study-session/detection";
 import type { CameraView } from "@/features/study-session/displayUsage";
 import { exitConfirmDescription } from "@/features/study-session/formatDuration";
 import type { RestoredSession } from "@/features/study-session/restoreActiveSession";
@@ -225,6 +226,7 @@ function PcSessionScreen({
     keepMeasuringWhenHidden: true,
     // PC 웹캠은 늘 가로라 저장한 세로 비율로 찍으면 위아래가 잘린다.
     timelapseAspect: "16:9",
+    detectionParams: DESKTOP_DETECTION_PARAMS,
     notify: showToast,
     // PC 결과 창은 결과 설문을 띄우지 않아 설문 대상 여부는 넘기지 않는다.
     onResult: (sessions, at) => onResult(sessions, at),

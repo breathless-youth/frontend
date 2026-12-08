@@ -26,6 +26,7 @@ import { resolveDevDetectorOverride } from "./devMockDetector";
 import { createDisplayUsage } from "./displayUsage";
 import { MIN_RECORDED_FOCUS_SEC } from "./formatDuration";
 import { plannerCompletedTaskIds } from "./plannerCompletedTasks";
+import type { DetectionParams } from "./detection";
 import type { RestoredSession } from "./restoreActiveSession";
 import type { AutoEndTrigger, SessionEndReason } from "./sessionState";
 import type { StudyRoomPhase } from "./useStudyRoomSession";
@@ -61,6 +62,8 @@ export interface SoloSessionEngineOptions {
   readonly countdownSeconds?: number;
   /** 카메라를 아직 켜지 않는다. 카메라 권한 답을 기다리는 세션이 쓴다. */
   readonly holdCamera?: boolean;
+  /** 싱글룸 기본값 대신 쓸 감지 시간. PC 세션만 넘긴다. */
+  readonly detectionParams?: DetectionParams;
   /** 개발 빌드에서 콘솔 감지기를 고르는 이름 */
   readonly devDetector?: string | null;
   /** 시작 전에 열어 둔 카메라. 카메라로 측정하는 세션이면 새로 열지 않고 이것을 쓴다. */
@@ -211,6 +214,7 @@ export function useSoloSessionEngine(options: SoloSessionEngineOptions) {
     // 카메라 없는 세션은 열 카메라가 없어 붙들지 않는다.
     holdCamera: cameraOn && options.holdCamera === true,
     detector,
+    detectionParams: options.detectionParams,
     restored,
     resumeAway: options.resumeAway,
     countdown: countdownSeconds > 0,

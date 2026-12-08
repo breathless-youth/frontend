@@ -148,6 +148,20 @@ export function usesStudyEvidence(roomType: StudyRoomType): boolean {
 }
 
 /**
+ * PC 혼자 공부 유지시간
+ *
+ * 웹캠이 모니터 위에 붙어 있어 화면을 보며 공부하는 모습이 화면 응시·흔적 없음과 구분되지 않는다.
+ * 마우스 누름은 PC에서 공부 중 조작이라 기기 조작으로 보지 않는다.
+ * 손 모델은 그대로 켜 두어 손에 쥔 휴대폰만 휴대폰 사용으로 본다.
+ */
+export const DESKTOP_DETECTION_PARAMS: DetectionParams = {
+  ...DEFAULT_DETECTION_PARAMS,
+  TOUCH: OFF_HOLD,
+  SCREEN_GAZE: OFF_HOLD,
+  NO_EVIDENCE: OFF_HOLD,
+};
+
+/**
  * 소셜·그룹룸 유지시간
  *
  * 유예와 공부 흔적 판정은 싱글룸에만 쓰고, 소셜·그룹룸은 유예를 도입하기 전 판정을 그대로 둔다.

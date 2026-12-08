@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DetectionState, TriggerSignals } from "../detection";
 import {
   DEFAULT_DETECTION_PARAMS,
+  DESKTOP_DETECTION_PARAMS,
   DETECTION_SOURCES,
   NO_TRIGGER_SIGNALS,
   SOCIAL_DETECTION_PARAMS,
@@ -436,6 +437,31 @@ describe("소셜룸 감지 시간 — 유예 없이 예전 시간에 비집중",
     );
     expect(quiet.state.active).toBeNull();
     expect(quiet.everGrace).toBe(false);
+  });
+});
+
+describe("PC 감지 시간 — 화면 앞 공부를 비집중으로 보지 않는다", () => {
+  function holdDesktop(raw: TriggerSignals, to: number) {
+    let next = createDetectionState(T0);
+    let everGrace = false;
+    for (let at = 0; at <= to; at += 1000) {
+      next = stepDetection(next, raw, T0 + at, DESKTOP_DETECTION_PARAMS);
+      everGrace ||= next.grace;
+    }
+    return { state: next, everGrace };
+  }
+
+  it("화면 응시·흔적 없음·마우스 누름은 60초 이어져도 유예도 비집중도 만들지 않는다", () => {
+    const quiet = holdDesktop(
+      signals({ SCREEN_GAZE: true, NO_EVIDENCE: true, TOUCH: true }),
+      60_000,
+    );
+    expect(quiet.state.active).toBeNull();
+    expect(quiet.everGrace).toBe(false);
+  });
+
+  it("손에 쥔 휴대폰은 싱글룸과 같은 시간에 휴대폰 사용이 된다", () => {
+    expect(holdDesktop(signals({ PHONE: true }), 9000).state.active).toBe("PHONE");
   });
 });
 
