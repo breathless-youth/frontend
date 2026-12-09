@@ -45,6 +45,7 @@ const catalog: AmbientSound[] = [
 ];
 
 const STUDYING: StudyRoomPhase = { name: "studying" };
+const COUNTING: StudyRoomPhase = { name: "counting" };
 const DONE: StudyRoomPhase = { name: "done", sessions: [] };
 
 type Props = { sessionState: SessionState; phase: StudyRoomPhase };
@@ -162,6 +163,48 @@ describe("useAmbientSound — 자동 시작", () => {
     expect(mocks.changed).not.toHaveBeenCalled();
     expect(result.current.mix).toEqual({ white: 60 });
     await expect(store.load()).resolves.toMatchObject({ mix: { white: 60 } });
+  });
+
+  it("카운트다운 동안에는 저장된 조합을 틀지 않다가 공부가 시작되면 한 번 틀고 auto_start를 보낸다", async () => {
+    const { player, rerender } = setup(
+      { mix: { rain: 70 } },
+      { sessionState: FOCUS_STATE, phase: COUNTING },
+    );
+    await flush();
+
+    expect(player.commands).toEqual([]);
+    expect(mocks.changed).not.toHaveBeenCalled();
+
+    rerender({ sessionState: FOCUS_STATE, phase: STUDYING });
+    await flush();
+
+    expect(player.commands).toEqual([{ type: "applyMix", mix: { rain: 70 } }]);
+    expect(mocks.changed).toHaveBeenCalledExactlyOnceWith({
+      sounds: ["rain"],
+      source: "auto_start",
+      roomType: "single",
+    });
+  });
+
+  it("카운트다운 동안 바꾼 조합은 저장만 하고, 공부가 시작되면 바꾼 조합으로 튼다", async () => {
+    const { result, player, store, rerender } = setup(
+      {},
+      { sessionState: FOCUS_STATE, phase: COUNTING },
+    );
+    await flush();
+
+    act(() => {
+      result.current.changeLevel("white", 40);
+    });
+    await flush();
+
+    expect(player.commands).toEqual([]);
+    await expect(store.load()).resolves.toMatchObject({ mix: { white: 40 } });
+
+    rerender({ sessionState: FOCUS_STATE, phase: STUDYING });
+    await flush();
+
+    expect(player.commands).toEqual([{ type: "applyMix", mix: { white: 40 } }]);
   });
 });
 

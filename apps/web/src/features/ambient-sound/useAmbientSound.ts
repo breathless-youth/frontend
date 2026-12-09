@@ -144,7 +144,7 @@ export function useAmbientSound(options: UseAmbientSoundOptions) {
     }
   };
 
-  // 주입 카탈로그는 안정된 참조여야 한다 — 바뀌면 다시 불러와 자동 시작이 한 번 더 난다.
+  // 주입 카탈로그는 안정된 참조여야 한다. 바뀌면 다시 불러온다.
   const injectedCatalog = options.catalog;
   useEffect(() => {
     let cancelled = false;
@@ -179,17 +179,28 @@ export function useAmbientSound(options: UseAmbientSoundOptions) {
       settingsRef.current = initial;
       setSettings(initial);
       if (pruned) void saveAmbientSoundSettings(initial);
-      if (ids.length === 0 || !studyingRef.current) return;
-      // 자동 시작은 상태 반영 전에 명령을 내야 아래 일시정지 효과가 그 뒤에 온다.
-      void applyMix(initial.mix);
-      trackAmbientSoundChanged({ sounds: ids, source: "auto_start", roomType });
     });
     return () => {
       cancelled = true;
     };
-  }, [applyMix, injectedCatalog, roomType]);
+  }, [injectedCatalog]);
 
   const ready = settings !== null;
+
+  // 저장된 조합은 공부가 시작되는 순간 한 번 튼다.
+  // 카운트다운 중에 마운트된 화면도 카운트다운이 끝나면 여기서 튼다.
+  // 아래 일시정지 효과보다 먼저 선언해야 멈춘 채 시작한 세션에서 멈춤 명령이 조합보다 앞선다.
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!ready || !studying || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    const current = settingsRef.current;
+    if (current === null) return;
+    const ids = activeIds(current.mix, catalogRef.current);
+    if (ids.length === 0) return;
+    void applyMix(current.mix);
+    trackAmbientSoundChanged({ sounds: ids, source: "auto_start", roomType });
+  }, [ready, studying, applyMix, roomType]);
 
   // 일시정지 ↔ 해제. 트리거만 바뀐 정지는 같은 정지라 다시 보내지 않는다.
   const lastPausedRef = useRef(false);
@@ -284,3 +295,6 @@ export function useAmbientSound(options: UseAmbientSoundOptions) {
     setDuckEnabled,
   };
 }
+
+/** 배경음 창이 받는 상태와 조작 */
+export type AmbientSoundControls = ReturnType<typeof useAmbientSound>;
