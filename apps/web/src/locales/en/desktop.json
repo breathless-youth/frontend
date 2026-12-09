@@ -21,7 +21,13 @@
     },
     "rail": "Home tools",
     "contact": "Contact us",
-    "newWindow": "Opens in a new window"
+    "newWindow": "Opens in a new window",
+    "tools": {
+      "needStudy": "Available once you start studying"
+    },
+    "ambient": {
+      "beforeStudy": "You'll hear it once you start studying"
+    }
   },
   "shell": {
     "brand": "FocusMakers",
@@ -40,6 +46,12 @@
       "hide": "Hide",
       "expand": "Enlarge",
       "shrink": "Shrink"
+    },
+    "timerPanel": {
+      "move": "Timer panel. Use the arrow keys to move it, or hold Shift to move it farther",
+      "minimize": "Collapse timer panel",
+      "expand": "Expand timer panel",
+      "close": "Close timer panel"
     },
     "help": "Study guide",
     "guide": {

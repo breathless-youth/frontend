@@ -5,10 +5,17 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import {
+  DEFAULT_AMBIENT_SETTINGS,
+  createMemoryAmbientSoundStore,
+  resetAmbientSoundStore,
+  setAmbientSoundStore,
+} from "@/features/ambient-sound/ambientSoundStore";
+import ambientSource from "@/features/ambient-sound/components/AmbientSoundSheet.tsx?raw";
 import type { HomeV3ContentProps } from "@/features/home-v3/homeV3ContentTypes";
 import {
   __resetTimerBackgroundPhotoStoreForTests,
@@ -21,6 +28,7 @@ import { queryClient } from "@/lib/queryClient";
 import { PROCTOR_SPACE } from "@/test/spaceFixtures";
 
 import { PcHomeContent } from "../PcHomeContent";
+import type { PcToolsHost } from "../pcToolsHost";
 
 // 세션이 홈에 알리는 감시 상태. 테스트마다 정한다.
 const watch = vi.hoisted(() => ({
@@ -31,22 +39,73 @@ const sessionResult = vi.hoisted(() => ({
   onResult: null as ((sessions: StudySessionResponse[], startedAtMs: number) => void) | null,
 }));
 
-vi.mock("../../session/PcStudySession", () => ({
-  PcStudySession: ({
+// 세션 대역이 게이트를 기다리는 모습(홈이 넘긴 pending)을 그릴지, 공부 중에 세션 모드 레일 도구를 그릴지
+const sessionView = vi.hoisted(() => ({
+  pending: false,
+  sessionTools: false,
+  tools: null as PcToolsHost | null,
+}));
+
+vi.mock("../../session/PcStudySession", async () => {
+  const { PcRailTools } = await import("../PcRailTools");
+  const { useAmbientSound } = await import("@/features/ambient-sound/useAmbientSound");
+  const { createAmbientUsage } = await import("@/features/ambient-sound/ambientUsage");
+  const { FOCUS_STATE } = await import("@/features/study-session/sessionState");
+  function SessionRailTools({ host, box }: { host: PcToolsHost; box: HTMLElement | null }) {
+    const [usage] = useState(() => createAmbientUsage(Date.now));
+    const ambient = useAmbientSound({
+      sessionState: FOCUS_STATE,
+      phase: { name: "studying" },
+      usage,
+      roomType: "single",
+    });
+    return (
+      <PcRailTools
+        host={host}
+        container={box}
+        ambient={ambient}
+        timer={{ openTimer: vi.fn(), openStopwatch: vi.fn() }}
+      />
+    );
+  }
+  return { PcStudySession: StudySessionDouble(SessionRailTools) };
+});
+
+function StudySessionDouble(
+  SessionRailTools: (props: { host: PcToolsHost; box: HTMLElement | null }) => ReactNode,
+) {
+  return function PcStudySession({
     onWatchChange,
     onResult,
+    pending,
+    tools,
+    box,
   }: {
     onWatchChange: (state: { trigger: "AWAY" | null; studying: boolean } | null) => void;
     onResult: (sessions: StudySessionResponse[], startedAtMs: number) => void;
-  }) => {
+    pending: ReactNode;
+    tools: PcToolsHost;
+    box: HTMLElement | null;
+  }) {
+    sessionView.tools = tools;
     sessionResult.onResult = onResult;
     useEffect(() => {
       onWatchChange(watch.state);
       return () => onWatchChange(null);
     }, [onWatchChange]);
-    return <p>공부 중</p>;
-  },
-}));
+    return sessionView.pending ? (
+      <>
+        {pending}
+        <p>세션 대기</p>
+      </>
+    ) : (
+      <>
+        <p>공부 중</p>
+        {sessionView.sessionTools && <SessionRailTools host={tools} box={box} />}
+      </>
+    );
+  };
+}
 
 const sound = vi.hoisted(() => ({
   prime: vi.fn(),
@@ -100,27 +159,40 @@ function props(): HomeV3ContentProps {
   };
 }
 
-function renderHome(session: { key: number; resume: boolean } | null = null) {
-  render(
+function homeElement(
+  session: { key: number; resume: boolean } | null = null,
+  dday: ReactNode = null,
+) {
+  return (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter>
         <div className="relative">
           <PcHomeContent
             {...props()}
-            dday={null}
+            dday={dday}
             contactHref="/contact/chat"
             session={session}
             onSessionEnd={vi.fn()}
           />
         </div>
       </MemoryRouter>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+}
+
+function renderHome(
+  session: { key: number; resume: boolean } | null = null,
+  dday: ReactNode = null,
+) {
+  return render(homeElement(session, dday));
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   watch.state = { trigger: null, studying: true };
+  sessionView.pending = false;
+  sessionView.sessionTools = false;
+  sessionView.tools = null;
   localStorage.clear();
   globalThis.indexedDB = new IDBFactory();
   __resetTimerBackgroundPhotoStoreForTests();
@@ -205,8 +277,10 @@ describe("PcHomeContent", () => {
   it("키보드 순서는 레일 다음 패널 머리줄이고 문의가 마지막이다", async () => {
     renderHome();
 
-    await userEvent.tab();
-    expect(screen.getByRole("button", { name: "공간" })).toHaveFocus();
+    for (const name of ["공간", "배경음", "타이머", "스톱워치"]) {
+      await userEvent.tab();
+      expect(screen.getByRole("button", { name })).toHaveFocus();
+    }
     await userEvent.tab();
     expect(screen.getByRole("group", { name: /방향키/ })).toHaveFocus();
 
@@ -410,5 +484,153 @@ describe("PcHomeContent 감시 공간", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "공간 소리 끄기" }));
     expect(readWatcherVolume().level).toBe(0);
+  });
+});
+
+describe("PcHomeContent 배경음·타이머 레일", () => {
+  const CATALOG_JSON = JSON.stringify({
+    version: 1,
+    sounds: [{ id: "white", kind: "synth", label: "백색소음" }],
+  });
+  let store = createMemoryAmbientSoundStore(DEFAULT_AMBIENT_SETTINGS);
+
+  beforeEach(() => {
+    store = createMemoryAmbientSoundStore(DEFAULT_AMBIENT_SETTINGS);
+    setAmbientSoundStore(store);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(CATALOG_JSON, { status: 200 })),
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetAmbientSoundStore();
+  });
+
+  async function openAmbient() {
+    await userEvent.click(screen.getByRole("button", { name: "배경음" }));
+    return screen.findByRole("dialog", { name: "배경음" });
+  }
+
+  it("레일 버튼은 D-Day 다음 공간·배경음·타이머·스톱워치 순서다", () => {
+    renderHome(null, <button type="button">D-12</button>);
+
+    const rail = within(screen.getByRole("group", { name: "홈 도구" }));
+    expect(rail.getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "D-12",
+      "공간",
+      "배경음",
+      "타이머",
+      "스톱워치",
+    ]);
+  });
+
+  it("공부 전에는 타이머·스톱워치가 포커스는 받되 막혀 있고 공부를 시작하면 쓸 수 있다고 알린다", async () => {
+    renderHome();
+
+    for (const name of ["타이머", "스톱워치"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveAccessibleDescription("공부를 시작하면 쓸 수 있어요");
+      button.focus();
+      expect(button).toHaveFocus();
+      await userEvent.click(button);
+    }
+    expect(screen.queryByRole("region", { name: "타이머" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "스톱워치" })).not.toBeInTheDocument();
+  });
+
+  it("공부 전에 고른 배경음은 저장만 하고 공부를 시작하면 들린다고 알린다", async () => {
+    renderHome();
+    const dialog = await openAmbient();
+
+    expect(within(dialog).getByText("공부를 시작하면 들려요")).toBeInTheDocument();
+    fireEvent.change(await within(dialog).findByRole("slider", { name: "백색소음 음량" }), {
+      target: { value: "60" },
+    });
+
+    await expect(store.load()).resolves.toMatchObject({ mix: { white: 60 } });
+  });
+
+  it("배경음과 공간 창은 하나만 열린다", async () => {
+    renderHome();
+    await userEvent.click(screen.getByRole("button", { name: "공간" }));
+    await screen.findByRole("dialog", { name: "공간" });
+
+    await openAmbient();
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "공간" })).not.toBeInTheDocument(),
+    );
+    await userEvent.click(screen.getByRole("button", { name: "공간" }));
+    await screen.findByRole("dialog", { name: "공간" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "배경음" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("배경음 창은 닫기 버튼으로 닫히고 배경음 버튼으로 포커스가 돌아온다", async () => {
+    renderHome();
+    await openAmbient();
+
+    await userEvent.click(screen.getByRole("button", { name: "닫기" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "배경음" })).toHaveFocus();
+  });
+
+  it("공부를 시작해도 열어 둔 배경음 창이 닫히지 않는다", async () => {
+    sessionView.pending = true;
+    const view = renderHome();
+    await openAmbient();
+
+    view.rerender(homeElement({ key: 1, resume: false }));
+
+    expect(await screen.findByText("세션 대기")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "배경음" })).toBeInTheDocument();
+  });
+
+  it("배경음 본문이 읽는 세션 변수를 모두 앱 테마 변수로 채운다", async () => {
+    renderHome();
+    const dialog = await openAmbient();
+    const used = new Set(ambientSource.match(/--session-[a-z0-9-]+/g));
+
+    expect(used.size).toBeGreaterThan(0);
+    for (const name of used) {
+      expect(dialog.style.getPropertyValue(name), name).toMatch(/^var\(--[a-z0-9-]+\)$/);
+    }
+  });
+
+  it("공부가 끝나면 타이머 패널 열림을 닫아 다음 공부는 닫힌 채 시작한다", async () => {
+    const view = renderHome({ key: 1, resume: false });
+    await screen.findByText("공부 중");
+    act(() => sessionView.tools?.onTimerOpenChange(true));
+    expect(sessionView.tools?.timerOpen).toBe(true);
+
+    view.rerender(homeElement(null));
+    view.rerender(homeElement({ key: 2, resume: false }));
+    await screen.findByText("공부 중");
+
+    expect(sessionView.tools?.timerOpen).toBe(false);
+  });
+
+  it("세션 도구로 넘어간 뒤에도 열어 둔 배경음 창이 유지되고, 레일 도구는 한 벌이다", async () => {
+    sessionView.pending = true;
+    sessionView.sessionTools = true;
+    const view = renderHome({ key: 1, resume: false });
+    await screen.findByText("세션 대기");
+    await openAmbient();
+
+    sessionView.pending = false;
+    view.rerender(homeElement({ key: 1, resume: false }));
+    await screen.findByText("공부 중");
+
+    expect(screen.getByRole("dialog", { name: "배경음" })).toBeInTheDocument();
+    const rail = within(screen.getByRole("group", { name: "홈 도구" }));
+    expect(rail.getAllByRole("button", { name: "배경음" })).toHaveLength(1);
+    expect(rail.getAllByRole("button", { name: "타이머" })).toHaveLength(1);
+    expect(rail.getAllByRole("button", { name: "스톱워치" })).toHaveLength(1);
+    expect(rail.getByRole("button", { name: "타이머" })).not.toHaveAttribute("aria-disabled");
   });
 });

@@ -4,6 +4,7 @@ import type { ProfileResponse } from "@focusmakers/types";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { IDBFactory } from "fake-indexeddb";
+import { useState } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -38,16 +39,25 @@ vi.mock("@/lib/pointsApi", async (importOriginal) => ({
 const PHOTO = { bytes: new ArrayBuffer(1), width: 1, height: 1 };
 const DECORATIONS = { selectedMascotCode: "BOOK", accessories: [], timerBackground: null };
 
-function renderRail(path = "/") {
+function SpaceRail({ initialOpen }: { initialOpen: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
+  return (
+    <PcHomeRail>
+      <PcSpaceFlyout
+        container={null}
+        open={open}
+        onOpenChange={setOpen}
+        watcher={{ level: 0, setLevel: vi.fn(), commitLevel: vi.fn(), toggleMute: vi.fn() }}
+      />
+    </PcHomeRail>
+  );
+}
+
+function renderRail(path = "/", initialOpen = false) {
   render(
     <MemoryRouter initialEntries={[path]}>
       <div data-testid="outside">바깥</div>
-      <PcHomeRail>
-        <PcSpaceFlyout
-          container={null}
-          watcher={{ level: 0, setLevel: vi.fn(), commitLevel: vi.fn(), toggleMute: vi.fn() }}
-        />
-      </PcHomeRail>
+      <SpaceRail initialOpen={initialOpen} />
     </MemoryRouter>,
   );
   return screen.getByRole("button", { name: "공간" });
@@ -78,6 +88,13 @@ describe("PcSpaceFlyout", () => {
     renderRail();
 
     expect(screen.getByRole("group", { name: "홈 도구" })).toBeInTheDocument();
+  });
+
+  it("받은 열림 상태대로 창을 그린다", async () => {
+    const trigger = renderRail("/", true);
+
+    expect(await screen.findByRole("dialog", { name: "공간" })).toBeInTheDocument();
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
   });
 
   it("공간을 누르면 세션 시트와 같은 탭 줄과 검색 버튼으로 목록을 열고 버튼에 열림을 표시한다", async () => {

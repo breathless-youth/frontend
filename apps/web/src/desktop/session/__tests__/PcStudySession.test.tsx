@@ -8,6 +8,12 @@ import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Toaster } from "@/components/ui/sonner";
+import {
+  DEFAULT_AMBIENT_SETTINGS,
+  createMemoryAmbientSoundStore,
+  resetAmbientSoundStore,
+  setAmbientSoundStore,
+} from "@/features/ambient-sound/ambientSoundStore";
 import type { HomeV3ContentProps } from "@/features/home-v3/homeV3ContentTypes";
 import { writeMeasureMode } from "@/features/measure-mode/measureMode";
 import { createMockCameraAdapter } from "@/features/study-session/adapters/cameraAdapter";
@@ -17,12 +23,17 @@ import { markSessionGuideSeen, sessionGuideState } from "@/features/study-sessio
 import { submitStudySession } from "@/features/study-session/submitStudySession";
 import { createTimelapseRecorder } from "@/features/timelapse/timelapseRecorder";
 import { writeTimerBackground } from "@/features/timer-background/timerBackground";
-import { trackStudySessionEnded } from "@/lib/amplitude";
+import {
+  trackAmbientSoundChanged,
+  trackMultiTimerClosed,
+  trackStudySessionEnded,
+} from "@/lib/amplitude";
 import i18n from "@/lib/i18n";
 import { queryClient } from "@/lib/queryClient";
 import { visionStub } from "@/test/soloSessionMocks";
 import { PROCTOR_SPACE } from "@/test/spaceFixtures";
 
+import { usePcToolsHost } from "../../home/pcToolsHost";
 import { PcStudySession } from "../PcStudySession";
 import { readPcSessionMarker, writePcSessionMarker } from "../pcSessionMarker";
 import type { PcSessionRequest } from "../usePcSession";
@@ -58,6 +69,8 @@ vi.mock("@/features/study-session/submitStudySession", () => ({ submitStudySessi
 vi.mock("@/lib/amplitude", async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   trackStudySessionEnded: vi.fn(),
+  trackAmbientSoundChanged: vi.fn(),
+  trackMultiTimerClosed: vi.fn(),
 }));
 
 function content(): HomeV3ContentProps {
@@ -99,8 +112,11 @@ function SessionInBox({
   onResult: (sessions: StudySessionResponse[], startedAtMs: number) => void;
 }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const tools = usePcToolsHost(slot);
   return (
     <div ref={setBox} className="relative">
+      <div ref={setSlot} data-testid="rail-slot" />
       <PcStudySession
         request={request}
         content={content()}
@@ -109,6 +125,7 @@ function SessionInBox({
         onEnd={onEnd}
         onResult={onResult}
         onWatchChange={watchChanges}
+        tools={tools}
       />
     </div>
   );
@@ -352,9 +369,11 @@ describe("PcStudySession 카메라 창", () => {
 
       await waitFor(() =>
         expect(
+          // 배경음 목록은 요청 설정 없이 받아 설정이 없는 호출도 있다.
           fetchMock.mock.calls.filter(
             ([, init]) =>
-              (init as RequestInit).method === "PUT" && (init as RequestInit).keepalive === true,
+              (init as RequestInit | undefined)?.method === "PUT" &&
+              (init as RequestInit).keepalive === true,
           ),
         ).toHaveLength(1),
       );
@@ -676,5 +695,267 @@ describe("PcStudySession 종료", () => {
     );
 
     await waitFor(() => expect(submitStudySession).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("PcStudySession 배경음·타이머", () => {
+  const CATALOG_JSON = JSON.stringify({
+    version: 1,
+    sounds: [{ id: "white", kind: "synth", label: "백색소음" }],
+  });
+  const slot = () => within(screen.getByTestId("rail-slot"));
+  const panel = (name: "타이머" | "스톱워치") => screen.queryByRole("region", { name });
+
+  async function advance(ms: number) {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  function confirmExit() {
+    fireEvent.click(screen.getByRole("button", { name: i18n.t("desktop:session.exit") }));
+    fireEvent.click(
+      screen.getByRole("button", { name: i18n.t("study-session:exitConfirm.confirm") }),
+    );
+  }
+
+  beforeEach(() => {
+    setAmbientSoundStore(createMemoryAmbientSoundStore(DEFAULT_AMBIENT_SETTINGS));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) =>
+        String(input).includes("catalog.json")
+          ? new Response(CATALOG_JSON, { status: 200 })
+          : new Response("{}", { status: 404 }),
+      ),
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetAmbientSoundStore();
+  });
+
+  it("공부 중에는 레일 도구 자리에 배경음·타이머·스톱워치를 막지 않고 그린다", () => {
+    renderSession();
+
+    expect(
+      slot()
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["배경음", "타이머", "스톱워치"]);
+    expect(slot().getByRole("button", { name: "타이머" })).not.toHaveAttribute("aria-disabled");
+    expect(slot().getByRole("button", { name: "스톱워치" })).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("타이머를 누르면 패널에서 시간을 골라 시작하고 남은 시간이 보인다", async () => {
+    renderSession();
+
+    await userEvent.click(slot().getByRole("button", { name: "타이머" }));
+    const timerPanel = within(panel("타이머")!);
+    await userEvent.click(timerPanel.getByRole("button", { name: "30분 시작" }));
+
+    expect(timerPanel.getByRole("timer", { name: "남은 시간" })).toHaveTextContent("30:00");
+    expect(timerPanel.getByRole("button", { name: "멈춤" })).toBeInTheDocument();
+  });
+
+  it("스톱워치를 누르면 00:00으로 패널이 열리고, 시작을 눌러야 흐른다", async () => {
+    vi.useFakeTimers();
+    renderSession();
+
+    fireEvent.click(slot().getByRole("button", { name: "스톱워치" }));
+    await advance(1000);
+    const stopwatch = within(panel("스톱워치")!);
+    expect(stopwatch.getByRole("timer", { name: "흐른 시간" })).toHaveTextContent("00:00");
+
+    fireEvent.click(stopwatch.getByRole("button", { name: "시작" }));
+    await advance(1000);
+
+    expect(stopwatch.getByRole("timer", { name: "흐른 시간" })).toHaveTextContent("00:01");
+  });
+
+  it("타이머가 도는 중 X를 누르면 끄고 패널을 닫아 레일 버튼으로 포커스가 가고, 다시 누르면 시간 고르기부터 연다", async () => {
+    renderSession();
+    const railButton = slot().getByRole("button", { name: "타이머" });
+    await userEvent.click(railButton);
+    await userEvent.click(screen.getByRole("button", { name: "30분 시작" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "타이머 패널 닫기" }));
+
+    expect(panel("타이머")).toBeNull();
+    expect(railButton).toHaveFocus();
+    expect(trackMultiTimerClosed).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "timer", state: "running", started: true }),
+    );
+
+    await userEvent.click(railButton);
+    expect(within(panel("타이머")!).getByRole("spinbutton", { name: "분" })).toBeInTheDocument();
+  });
+
+  it("무언가 돌고 있으면 타이머·스톱워치 버튼은 바꾸지 않고 패널만 연다", async () => {
+    vi.useFakeTimers();
+    renderSession();
+    fireEvent.click(slot().getByRole("button", { name: "스톱워치" }));
+    fireEvent.click(screen.getByRole("button", { name: "시작" }));
+    await advance(2000);
+
+    fireEvent.click(slot().getByRole("button", { name: "타이머" }));
+    expect(within(panel("스톱워치")!).getByRole("timer")).toHaveTextContent("00:02");
+
+    fireEvent.click(slot().getByRole("button", { name: "스톱워치" }));
+    expect(within(panel("스톱워치")!).getByRole("timer")).toHaveTextContent("00:02");
+  });
+
+  it("공부를 끝내면 타이머가 꺼지고 패널이 사라지며 도구가 막힌다", async () => {
+    vi.mocked(submitStudySession).mockResolvedValue([]);
+    renderSession();
+    await userEvent.click(slot().getByRole("button", { name: "타이머" }));
+    await userEvent.click(screen.getByRole("button", { name: "30분 시작" }));
+
+    confirmExit();
+
+    await waitFor(() => expect(panel("타이머")).toBeNull());
+    // 1분 미만 안내 창이 떠서 레일은 보조 기술에서 가려진다.
+    expect(slot().getByRole("button", { name: "타이머", hidden: true })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("스톱워치를 쓴 세션을 끝내면 종료 계측에 타이머 사용이 실린다", async () => {
+    vi.useFakeTimers();
+    vi.mocked(submitStudySession).mockResolvedValue([]);
+    renderSession();
+    fireEvent.click(slot().getByRole("button", { name: "스톱워치" }));
+    fireEvent.click(screen.getByRole("button", { name: "시작" }));
+    await advance(3000);
+
+    confirmExit();
+    await advance(0);
+
+    expect(vi.mocked(trackStudySessionEnded).mock.calls[0]?.[0]).toMatchObject({
+      multiTimer: "stopwatch",
+    });
+  });
+
+  it("타이머 패널을 다뤄도 열어 둔 배경음 창이 닫히지 않고 공부 중 안내는 없다", async () => {
+    renderSession();
+    await userEvent.click(slot().getByRole("button", { name: "배경음" }));
+    const dialog = await screen.findByRole("dialog", { name: "배경음" });
+    expect(within(dialog).queryByText("공부를 시작하면 들려요")).toBeNull();
+
+    await userEvent.click(slot().getByRole("button", { name: "스톱워치" }));
+    await userEvent.click(within(panel("스톱워치")!).getByRole("button", { name: "시작" }));
+
+    expect(screen.getByRole("dialog", { name: "배경음" })).toBeInTheDocument();
+  });
+
+  it("카운트다운이 끝나 공부가 시작되면 저장해 둔 배경음을 튼다", async () => {
+    setAmbientSoundStore(
+      createMemoryAmbientSoundStore({ ...DEFAULT_AMBIENT_SETTINGS, mix: { white: 60 } }),
+    );
+    // 카운트다운은 관리 모드 새 세션에서만 센다.
+    writeMeasureMode("camera");
+    markSessionGuideSeen(7);
+    setSessionCountdownSecondsForTest(3);
+    vi.useFakeTimers();
+    try {
+      renderSession({ key: 1, resume: false, camera: createMockCameraAdapter() });
+      await advance(0);
+      expect(trackAmbientSoundChanged).not.toHaveBeenCalled();
+
+      await advance(3000);
+
+      expect(trackAmbientSoundChanged).toHaveBeenCalledWith({
+        sounds: ["white"],
+        source: "auto_start",
+        roomType: "single",
+      });
+    } finally {
+      setSessionCountdownSecondsForTest(0);
+    }
+  });
+
+  it("타이머 패널을 누르면 공부시간 패널·카메라 창 위로 올라온다", () => {
+    writeMeasureMode("camera");
+    markSessionGuideSeen(7);
+    renderSession({ key: 1, resume: false, camera: createMockCameraAdapter() });
+    fireEvent.click(slot().getByRole("button", { name: "타이머" }));
+    const timerPanel = panel("타이머")!;
+    const studyPanel = screen.getByRole("region", { name: i18n.t("desktop:home.panel.title") });
+    const cameraBox = screen.getByRole("group", { name: i18n.t("desktop:session.camera.window") });
+
+    fireEvent.pointerDown(studyPanel, { button: 0 });
+    expect(Number(studyPanel.style.zIndex)).toBeGreaterThan(Number(timerPanel.style.zIndex));
+
+    fireEvent.pointerDown(timerPanel, { button: 0 });
+    expect(Number(timerPanel.style.zIndex)).toBeGreaterThan(Number(studyPanel.style.zIndex));
+    expect(Number(timerPanel.style.zIndex)).toBeGreaterThan(Number(cameraBox.style.zIndex));
+  });
+
+  it("시간을 고르던 중 스톱워치를 누르면 고르던 타이머를 닫고 스톱워치를 00:00으로 연다", async () => {
+    vi.useFakeTimers();
+    renderSession();
+    fireEvent.click(slot().getByRole("button", { name: "타이머" }));
+
+    fireEvent.click(slot().getByRole("button", { name: "스톱워치" }));
+    await advance(1000);
+
+    expect(trackMultiTimerClosed).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "timer", state: "setup", started: false }),
+    );
+    expect(within(panel("스톱워치")!).getByRole("timer", { name: "흐른 시간" })).toHaveTextContent(
+      "00:00",
+    );
+  });
+
+  it("시간을 고르다 X로 닫으면 시작 전 타이머가 꺼진다", () => {
+    renderSession();
+    fireEvent.click(slot().getByRole("button", { name: "타이머" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "타이머 패널 닫기" }));
+
+    expect(panel("타이머")).toBeNull();
+    expect(trackMultiTimerClosed).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "timer", state: "setup", started: false }),
+    );
+  });
+
+  it("열린 플라이아웃에서 키보드로 레일 타이머 버튼에 포커스가 가도 창이 닫히지 않는다", async () => {
+    renderSession();
+    await userEvent.click(slot().getByRole("button", { name: "배경음" }));
+    await screen.findByRole("dialog", { name: "배경음" });
+
+    act(() => slot().getByRole("button", { name: "타이머" }).focus());
+
+    expect(screen.getByRole("dialog", { name: "배경음" })).toBeInTheDocument();
+  });
+
+  it.each([
+    { opener: "타이머", close: "타이머 패널 닫기" },
+    { opener: "타이머", close: "취소" },
+    { opener: "스톱워치", close: "타이머 패널 닫기" },
+  ])(
+    "타이머 패널을 X·취소로 닫으면 패널을 연 레일 버튼으로 포커스가 돌아온다 ($opener → $close)",
+    async ({ opener, close }) => {
+      renderSession();
+      const railButton = slot().getByRole("button", { name: opener });
+      await userEvent.click(railButton);
+
+      await userEvent.click(screen.getByRole("button", { name: close }));
+
+      expect(railButton).toHaveFocus();
+    },
+  );
+
+  it("레일에서 타이머 패널을 열면 공부시간 패널 위로 올라온다", () => {
+    renderSession();
+    const studyPanel = screen.getByRole("region", { name: i18n.t("desktop:home.panel.title") });
+    fireEvent.pointerDown(studyPanel, { button: 0 });
+
+    fireEvent.click(slot().getByRole("button", { name: "스톱워치" }));
+
+    expect(Number(panel("스톱워치")!.style.zIndex)).toBeGreaterThan(
+      Number(studyPanel.style.zIndex),
+    );
   });
 });

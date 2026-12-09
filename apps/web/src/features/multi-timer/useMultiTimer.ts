@@ -414,3 +414,13 @@ export function useMultiTimer({
     restart,
   };
 }
+
+/**
+ * 시작 전 타이머 끄기
+ *
+ * 시간 고르기 화면이 열면서 만든 시작 전 타이머만 끈다.
+ * 시작 전 스톱워치는 칩으로 떠 있던 것이라 그대로 둔다.
+ */
+export function cancelTimerSetup(timer: MultiTimerControls) {
+  if (timer.mode?.kind === "timer" && timer.mode.status === "setup") timer.close();
+}

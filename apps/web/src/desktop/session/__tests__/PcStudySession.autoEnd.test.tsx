@@ -16,6 +16,7 @@ import { submitStudySession } from "@/features/study-session/submitStudySession"
 import i18n from "@/lib/i18n";
 import { queryClient } from "@/lib/queryClient";
 
+import { usePcToolsHost } from "../../home/pcToolsHost";
 import { PcStudySession } from "../PcStudySession";
 import type { PcSessionRequest } from "../usePcSession";
 
@@ -79,6 +80,7 @@ function SessionInBox({
   onResult: (sessions: StudySessionResponse[], startedAtMs: number) => void;
 }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const tools = usePcToolsHost(null);
   return (
     <div ref={setBox} className="relative">
       <PcStudySession
@@ -89,6 +91,7 @@ function SessionInBox({
         onEnd={onEnd}
         onResult={onResult}
         onWatchChange={() => {}}
+        tools={tools}
       />
     </div>
   );

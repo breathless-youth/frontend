@@ -54,6 +54,11 @@ import {
 import { WallpaperScrim } from "../WallpaperScrim";
 import { WatcherDemo } from "../watcher/WatcherBackground";
 
+// PC 플라이아웃 머리 버튼은 타이머 패널 머리 버튼과 같게 마우스를 올리면 둥근 바탕을 깐다.
+// 폰 머리줄은 이 바탕을 쓰지 않는다.
+const PC_HEADER_BUTTON_HOVER =
+  "rounded-full transition-colors duration-150 hover:bg-bg-layer-2 motion-reduce:transition-none";
+
 export interface SessionSpacePageProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -588,10 +593,13 @@ export function SpaceContent({
       <SheetTitle className="truncate text-[17px] leading-5.25 font-bold tracking-normal text-(--session-dialog-title)">
         {t("space.title")}
       </SheetTitle>
-      {searchButton("ml-auto")}
+      {searchButton(cn("ml-auto", PC_HEADER_BUTTON_HOVER))}
       <SheetClose
         aria-label={t("common:actions.close")}
-        className="flex size-11 shrink-0 items-center justify-center text-(--session-dialog-title) focus-visible:ring-2 focus-visible:ring-(--state-focus) focus-visible:outline-none"
+        className={cn(
+          "flex size-11 shrink-0 items-center justify-center text-(--session-dialog-title) focus-visible:ring-2 focus-visible:ring-(--state-focus) focus-visible:outline-none",
+          PC_HEADER_BUTTON_HOVER,
+        )}
       >
         <X className="size-5" aria-hidden="true" />
       </SheetClose>

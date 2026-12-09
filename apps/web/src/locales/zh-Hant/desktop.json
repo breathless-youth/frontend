@@ -21,7 +21,13 @@
     },
     "rail": "首頁工具",
     "contact": "聯絡我們",
-    "newWindow": "在新視窗中開啟"
+    "newWindow": "在新視窗中開啟",
+    "tools": {
+      "needStudy": "開始讀書後即可使用"
+    },
+    "ambient": {
+      "beforeStudy": "開始讀書後就會播放"
+    }
   },
   "shell": {
     "brand": "FocusMakers",
@@ -40,6 +46,12 @@
       "hide": "隱藏",
       "expand": "放大",
       "shrink": "縮小"
+    },
+    "timerPanel": {
+      "move": "計時器面板。使用方向鍵移動，同時按住 Shift 可移動更遠",
+      "minimize": "收合計時器面板",
+      "expand": "展開計時器面板",
+      "close": "關閉計時器面板"
     },
     "help": "讀書說明",
     "guide": {
