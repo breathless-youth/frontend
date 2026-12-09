@@ -13,12 +13,13 @@ import { cn } from "@/lib/utils";
  *
  * `settings` 크기는 설정 목록의 iOS형 51×31 토글이다.
  * 기본 크기의 꺼짐 색은 어두운 세션 시트 전용이라 밝은 설정 카드에서는 테마 토큰을 쓴다.
+ * 기본 크기를 밝은 바탕에 놓을 때는 그 바탕에서 `--session-switch-off` 로 꺼짐 색을 정한다.
  */
 type SwitchSize = "default" | "settings";
 
 const ROOT_SIZE: Record<SwitchSize, string> = {
   default:
-    "h-6 w-11 after:-inset-y-2.5 data-[state=checked]:bg-(--state-focus) data-[state=unchecked]:bg-white/25",
+    "h-6 w-11 after:-inset-y-2.5 data-[state=checked]:bg-(--state-focus) data-[state=unchecked]:bg-[var(--session-switch-off,rgb(255_255_255/0.25))]",
   settings:
     "h-7.75 w-12.75 after:inset-y-[-6.5px] data-[state=checked]:bg-primary data-[state=unchecked]:bg-bg-layer-2",
 };

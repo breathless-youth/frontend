@@ -35,8 +35,8 @@ function renderSheet(overrides: Partial<AmbientSoundSheetProps> = {}) {
     onOpenChange: vi.fn(),
     ...overrides,
   };
-  const { baseElement } = render(<AmbientSoundSheet {...props} />);
-  return { ...props, baseElement };
+  const { baseElement, rerender } = render(<AmbientSoundSheet {...props} />);
+  return { ...props, baseElement, rerender };
 }
 
 describe("AmbientSoundSheet — 음량 조절", () => {
@@ -357,6 +357,17 @@ describe("AmbientSoundSheet — 연동 토글·닫기", () => {
     // 페이지 내용이 다시 그려진 것을 먼저 확인해야 문구가 없다는 단언이 의미를 가진다.
     expect(screen.getByRole("button", { name: "바이노럴 비트 안내" })).toBeInTheDocument();
     expect(screen.queryByText("이어폰을 끼면 잘 들려요")).not.toBeInTheDocument();
+  });
+
+  it("모바일 배경음 시트를 닫았다 다시 열어도 고른 탭이 남는다", async () => {
+    const props = renderSheet();
+    await userEvent.click(screen.getByRole("tab", { name: /노이즈/ }));
+
+    props.rerender(<AmbientSoundSheet {...props} open={false} />);
+    props.rerender(<AmbientSoundSheet {...props} open />);
+
+    expect(screen.getByRole("tab", { name: /노이즈/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "백색소음" })).toBeInTheDocument();
   });
 });
 
