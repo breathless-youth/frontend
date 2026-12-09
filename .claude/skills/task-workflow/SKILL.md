@@ -74,9 +74,10 @@ description: (팀 공용판) Jira 티켓 확인·생성부터 브랜치·워크�
   승인받아 설치한 뒤 `node ~/.claude/skills/archify/bin/archify.mjs doctor`가 `Archify is ready.`를
   내는지 본다. 설치를 원치 않으면 6번은 아스키·mermaid, 웹 도식화는 직접 쓴 HTML로 돌아간다.
   ```bash
-  npx -y skills@1.10.1 add https://github.com/tt-a1i/archify/tree/v3.3.5 --skill archify --skill archify-pr --agent claude-code --global --copy --yes
+  npx -y skills@1.10.1 add https://github.com/tt-a1i/archify/tree/9045d28304f325409b5170198633bb653fc203b9 --skill archify --skill archify-pr --agent claude-code --global --copy --yes
   ```
-  CLI와 archify 버전을 모두 고정한다. 올릴 때는 이 명령의 두 버전을 바꾸는 변경으로 남긴다.
+  CLI는 npm 버전, archify는 커밋 SHA(v3.3.5 태그가 가리키는 커밋)로 고정한다. 태그는 다른 커밋으로
+  옮겨질 수 있어 쓰지 않는다. 올릴 때는 이 명령의 두 값을 바꾸는 변경으로 남긴다.
 - `Skill` 목록에 `archify`·`archify-pr`가 있으면 invoke하고, 없으면(설치 직후 세션)
   `~/.claude/skills/<이름>/SKILL.md`를 직접 읽고 따른다.
 - **출력 폴더는 저장소 밖에 둔다**: `~/.archify/<저장소>/BY-N/<유형>-<슬러그>-<YYYYMMDD-HHMMSS>/`.
@@ -306,9 +307,11 @@ description: (팀 공용판) Jira 티켓 확인·생성부터 브랜치·워크�
   - PR 본문도 티켓과 마찬가지로 **전문을 응답에 펼쳐 보여주고** 승인받는다.
   - 본문 구조는 `doc-writing` 스킬의 PR 본문 절을 따른다. 초안은 AI가 써도 본문의 책임은 사람에게 있으므로 올린 뒤 직접 읽고 고친다.
 - **[7-1 archify PR 도식]** Draft PR을 만든 뒤 `archify-pr`의 판정을 돌린다.
+  `~/.claude/skills/archify-pr/bin/archify-pr.mjs`가 없으면 archify 도식 절의 명령으로 설치를 제안하고, 원치
+  않으면 이 단계를 건너뛴다.
   ```bash
   P=~/.claude/skills/archify-pr/bin/archify-pr.mjs
-  node $P pr preflight --repo-root <워크트리> --base origin/<base> --head HEAD --init <출력 폴더>/pr-pack --json
+  node $P pr preflight --repo-root <워크트리> --base origin/<base> --head HEAD --init ~/.archify/<저장소>/BY-N/pr-pack-<YYYYMMDD-HHMMSS> --json
   ```
   - `materiality.shouldOffer`가 false면 아무 말 없이 넘어간다.
   - true면(여러 모듈에 걸친 구조 변경, 비동기·상태 전이 변경, 스키마·공개 API 변경) 이 diff에서
