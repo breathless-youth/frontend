@@ -14,11 +14,13 @@ import type { StudySessionResponse } from "@focusmakers/types";
 
 import { Button } from "@/components/ui/button";
 
+import { useAmbientSound } from "@/features/ambient-sound/useAmbientSound";
 import { HomeBandBlock } from "@/features/home-v3/HomeV3Content";
 import { HomeStudyCard } from "@/features/home-v3/HomeStudyCard";
 import { HomeSubjectSelect } from "@/features/home-v3/HomeSubjectSelect";
 import type { StudyTone } from "@/features/home-v3/studyTone";
 import type { HomeV3ContentProps } from "@/features/home-v3/homeV3ContentTypes";
+import { useMultiTimer } from "@/features/multi-timer/useMultiTimer";
 import type { CameraAdapter } from "@/features/study-session/adapters/cameraAdapter";
 import { AutoEndNotice } from "@/features/study-session/components/AutoEndNotice";
 import { NoFocusEndNotice } from "@/features/study-session/components/NoFocusEndNotice";
@@ -55,12 +57,15 @@ import {
   PANEL_HEADER_ICON_BUTTON_CLASS,
   PANEL_HEADER_TEXT_BUTTON_CLASS,
 } from "../home/panelHeaderButtonClass";
+import { PcRailTools } from "../home/PcRailTools";
+import type { PcToolsHost } from "../home/pcToolsHost";
 import { PcStudyPanel } from "../home/PcStudyPanel";
 import { addSessionToToday } from "./liveStats";
 import { PcCameraWindow } from "./PcCameraWindow";
 import { PcSessionControls } from "./PcSessionControls";
 import { PcSessionEndDialog } from "./PcSessionEndDialog";
 import { PcSessionGuide } from "./PcSessionGuide";
+import { PcTimerPanel } from "./PcTimerPanel";
 import { clearPcSessionMarker, writePcSessionMarker } from "./pcSessionMarker";
 import type { PcSessionRequest } from "./usePcSession";
 
@@ -86,6 +91,8 @@ interface PcStudySessionProps {
   onResult: (sessions: StudySessionResponse[], startedAtMs: number) => void;
   /** 감시 상태가 바뀔 때와 세션이 닫힐 때(null) 부른다. */
   onWatchChange: (state: PcWatchState | null) => void;
+  /** 레일 도구 자리와 열림 상태. 홈이 든다. */
+  tools: PcToolsHost;
 }
 
 /**
@@ -105,6 +112,7 @@ export function PcStudySession({
   onEnd,
   onResult,
   onWatchChange,
+  tools,
 }: PcStudySessionProps) {
   const gate = useSessionGate(request.subjectId, true);
   const endResumable = async () => {
@@ -155,6 +163,7 @@ export function PcStudySession({
       onEnd={onEnd}
       onResult={onResult}
       onWatchChange={onWatchChange}
+      tools={tools}
     />
   );
 }
@@ -170,6 +179,7 @@ interface PcSessionScreenProps {
   onEnd: () => void;
   onResult: (sessions: StudySessionResponse[], startedAtMs: number) => void;
   onWatchChange: (state: PcWatchState | null) => void;
+  tools: PcToolsHost;
 }
 
 /**
@@ -180,7 +190,9 @@ interface PcSessionScreenProps {
  * 진행 띠의 시작 버튼은 막아 공부 중에 세션 요청이 새로 나가지 않게 한다.
  * 종료 확인 창은 휴대폰 세션 화면과 같은 다크 창이라 세션 색 변수를 단 자리에 띄운다.
  * 결과는 주소를 바꾸지 않고 홈으로 올려 보내 홈 위 창으로 연다.
- * 카메라 창과 패널은 마지막에 만진 쪽이 위이고, 크게 본 카메라는 패널과 레일 아래에 깔려 공부를 멈추거나 끝낼 수 있다.
+ * 배경음과 타이머 훅은 세션마다 하나라 여기 두고, 레일 버튼은 홈 레일의 도구 자리로 보낸다.
+ * 카운트다운과 제출 중에는 타이머 입구를 넘기지 않아 레일의 타이머·스톱워치가 막힌다.
+ * 카메라 창과 두 패널은 마지막에 만진 쪽이 위이고, 크게 본 카메라는 패널과 레일 아래에 깔려 공부를 멈추거나 끝낼 수 있다.
  * 숨긴 카메라는 휴대폰의 심플 모드와 같은 표시 기록으로 센다.
  * 다른 탭으로 옮겨도 카메라 프레임과 감지가 계속 돌아서 관리 모드도 멈추지 않는다.
  * 1분 미만·자동 종료·제출 실패는 휴대폰과 같은 안내를 상자 가운데 창으로 보이고, 미달 안내는 확인하면 홈 상태로 돌아온다.
@@ -197,6 +209,7 @@ function PcSessionScreen({
   onEnd,
   onResult,
   onWatchChange,
+  tools,
 }: PcSessionScreenProps) {
   const { t } = useTranslation(["study-session", "desktop", "common"]);
   const {
@@ -219,8 +232,12 @@ function PcSessionScreen({
     startStudying,
     pause,
     resume,
+    startBreak,
+    endBreak,
     endAndSubmit,
     prefetchMascotLook,
+    ambientUsage,
+    multiTimerUsage,
   } = useSoloSessionEngine({
     userId,
     restored,
@@ -238,6 +255,20 @@ function PcSessionScreen({
   });
   const openResult = (sessions: StudySessionResponse[]) => onResult(sessions, startedAtMs);
   const studying = phase.name === "studying";
+  const ambient = useAmbientSound({
+    sessionState,
+    phase,
+    usage: ambientUsage,
+    roomType: "single",
+  });
+  const multiTimer = useMultiTimer({
+    sessionState,
+    studying,
+    onStartBreak: startBreak,
+    onEndBreak: endBreak,
+    onResumeSession: resume,
+    usage: multiTimerUsage,
+  });
   const paused = sessionState.kind === "PAUSE";
   // 월페이퍼는 홈에 있어 감독관이 볼 상태를 홈에 알리고, 세션이 닫히면 거둔다.
   const watchTrigger = sessionState.kind === "DISTRACTION" ? sessionState.trigger : null;
@@ -254,7 +285,8 @@ function PcSessionScreen({
         : "focus";
   const [cameraHidden, setCameraHidden] = useState(false);
   const [cameraExpanded, setCameraExpanded] = useState(false);
-  const [front, setFront] = useState<"panel" | "camera">("panel");
+  const [front, setFront] = useState<"panel" | "camera" | "timer">("panel");
+  const timerOpenerRef = useRef<HTMLElement | null>(null);
   const showCameraRef = useRef<HTMLButtonElement>(null);
   const hideCameraRef = useRef<HTMLButtonElement>(null);
   const cameraView: CameraView =
@@ -345,6 +377,38 @@ function PcSessionScreen({
       haptic("light");
     }
   }
+  /**
+   * 타이머 패널 열기
+   *
+   * 돌던 타이머나 스톱워치는 끄지 않고 패널만 연다.
+   */
+  function openTimer(opener: HTMLElement) {
+    if (multiTimer.mode === null) multiTimer.open("timer");
+    showTimerPanel(opener);
+  }
+  // 스톱워치는 폰 칩처럼 00:00으로 열고, 패널의 재생 버튼을 눌러야 흐른다.
+  // 이미 무언가 돌고 있으면 바꾸지 않고 패널만 연다.
+  function openStopwatch(opener: HTMLElement) {
+    if (!multiTimer.kindLocked) {
+      if (multiTimer.mode !== null) multiTimer.close();
+      multiTimer.open("stopwatch");
+    }
+    showTimerPanel(opener);
+  }
+  // 레일에서 부른 패널은 방금 고른 창이라 다른 패널 위로 올린다.
+  function showTimerPanel(opener: HTMLElement) {
+    timerOpenerRef.current = opener;
+    setFront("timer");
+    tools.onTimerOpenChange(true);
+  }
+  // 고르던 타이머든 도는 타이머·스톱워치든 끄고 패널을 숨긴다.
+  // 돌린 채 치워 두는 길은 패널의 접기 버튼이다.
+  // 누른 버튼이 사라져 포커스가 문서 처음으로 가지 않게 패널을 연 레일 버튼으로 돌려준다.
+  function closeTimerPanel() {
+    if (multiTimer.mode !== null) multiTimer.close();
+    tools.onTimerOpenChange(false);
+    timerOpenerRef.current?.focus();
+  }
   function requestExit() {
     trackStudySessionExitRequested("single");
     // 결과 화면이 처음 그림부터 고른 마스코트를 그리도록 확인 창을 읽는 사이에 모습을 다시 받는다.
@@ -419,6 +483,21 @@ function PcSessionScreen({
           exitRef={exitRef}
         />
       </PcStudyPanel>
+      {tools.timerOpen && multiTimer.mode !== null && (
+        <PcTimerPanel
+          timer={multiTimer}
+          mode={multiTimer.mode}
+          layer={front === "timer" ? 12 : 10}
+          onActivate={() => setFront("timer")}
+          onClose={closeTimerPanel}
+        />
+      )}
+      <PcRailTools
+        host={tools}
+        container={box}
+        ambient={ambient}
+        timer={studying ? { openTimer, openStopwatch } : undefined}
+      />
       {cameraOn && (
         <p className="pointer-events-none absolute inset-x-0 bottom-1 text-center text-xs leading-4 text-white/55">
           {t("desktop:session.cameraNotice")}

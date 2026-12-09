@@ -12,6 +12,7 @@ import type * as StudyRoomSession from "@/features/study-session/useStudyRoomSes
 import { queryClient } from "@/lib/queryClient";
 import { statsKeys } from "@/lib/statsQueries";
 
+import { usePcToolsHost } from "../../home/pcToolsHost";
 import { PcStudySession } from "../PcStudySession";
 import { readPcSessionMarker, writePcSessionMarker } from "../pcSessionMarker";
 
@@ -67,6 +68,7 @@ function content(): HomeV3ContentProps {
 
 function SessionInBox({ onEnd }: { onEnd: () => void }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const tools = usePcToolsHost(null);
   return (
     <div ref={setBox} data-testid="home-box">
       <PcStudySession
@@ -77,6 +79,7 @@ function SessionInBox({ onEnd }: { onEnd: () => void }) {
         onEnd={onEnd}
         onResult={() => {}}
         onWatchChange={() => {}}
+        tools={tools}
       />
     </div>
   );

@@ -21,7 +21,13 @@
     },
     "rail": "ホームツール",
     "contact": "お問い合わせ",
-    "newWindow": "新しいウィンドウで開きます"
+    "newWindow": "新しいウィンドウで開きます",
+    "tools": {
+      "needStudy": "勉強を始めると使えます"
+    },
+    "ambient": {
+      "beforeStudy": "勉強を始めると再生されます"
+    }
   },
   "shell": {
     "brand": "FocusMakers",
@@ -40,6 +46,12 @@
       "hide": "非表示",
       "expand": "拡大",
       "shrink": "縮小"
+    },
+    "timerPanel": {
+      "move": "タイマーパネル。矢印キーで移動し、Shiftキーと一緒に押すと大きく移動します",
+      "minimize": "タイマーパネルを折りたたむ",
+      "expand": "タイマーパネルを展開する",
+      "close": "タイマーパネルを閉じる"
     },
     "help": "勉強のヘルプ",
     "guide": {

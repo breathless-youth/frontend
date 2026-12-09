@@ -21,7 +21,13 @@
     },
     "rail": "홈 도구",
     "contact": "문의",
-    "newWindow": "새 창에서 열려요"
+    "newWindow": "새 창에서 열려요",
+    "tools": {
+      "needStudy": "공부를 시작하면 쓸 수 있어요"
+    },
+    "ambient": {
+      "beforeStudy": "공부를 시작하면 들려요"
+    }
   },
   "shell": {
     "brand": "포커스메이커스",
@@ -40,6 +46,12 @@
       "hide": "숨기기",
       "expand": "크게",
       "shrink": "작게"
+    },
+    "timerPanel": {
+      "move": "타이머 패널. 방향키로 옮기고 Shift를 함께 누르면 크게 옮겨요",
+      "minimize": "타이머 패널 접기",
+      "expand": "타이머 패널 펼치기",
+      "close": "타이머 패널 닫기"
     },
     "help": "공부 도움말",
     "guide": {
