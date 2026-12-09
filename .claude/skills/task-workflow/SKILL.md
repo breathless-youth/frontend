@@ -74,11 +74,13 @@ description: (팀 공용판) Jira 티켓 확인·생성부터 브랜치·워크�
   승인받아 설치한 뒤 `node ~/.claude/skills/archify/bin/archify.mjs doctor`가 `Archify is ready.`를
   내는지 본다. 설치를 원치 않으면 6번은 아스키·mermaid, 웹 도식화는 직접 쓴 HTML로 돌아간다.
   ```bash
-  npx -y skills@latest add https://archify.si --skill archify --skill archify-pr --agent claude-code --global --copy --yes
+  npx -y skills@1.10.1 add https://github.com/tt-a1i/archify/tree/v3.3.5 --skill archify --skill archify-pr --agent claude-code --global --copy --yes
   ```
+  CLI와 archify 버전을 모두 고정한다. 올릴 때는 이 명령의 두 버전을 바꾸는 변경으로 남긴다.
 - `Skill` 목록에 `archify`·`archify-pr`가 있으면 invoke하고, 없으면(설치 직후 세션)
   `~/.claude/skills/<이름>/SKILL.md`를 직접 읽고 따른다.
 - **출력 폴더는 저장소 밖에 둔다**: `~/.archify/<저장소>/BY-N/<유형>-<슬러그>-<YYYYMMDD-HHMMSS>/`.
+  티켓이 없는 작업(`[chore]`·`[release]`)은 `BY-N` 자리에 브랜치 이름의 `/`를 `-`로 바꿔 쓴다.
   archify 기본값은 작업 폴더 안 `.archify/`인데, 워크트리 안에 생기면 `git add -A` 한 번에 커밋으로
   샌다.
 - 본문·노드 이름·라벨은 한국어로 쓰고 `doc-writing` 규칙을 그대로 적용한다.
@@ -278,7 +280,7 @@ description: (팀 공용판) Jira 티켓 확인·생성부터 브랜치·워크�
   ```text
   이번 변경을 archify workflow 도식으로 만들까요? (대상: 공간 장면 전환 흐름)
   ```
-  - 승인하면 archify 도식 절대로 만들고, 대화창에는 결론 몇 줄과 HTML 절대 경로 링크를 남긴다.
+  - 승인하면 위 archify 도식 절에 따라 도식을 만들고, 대화창에는 결론 몇 줄과 HTML 절대 경로 링크를 남긴다.
   - 거절하거나 archify가 없으면 텍스트 아스키 또는 mermaid로 그린다.
   - 같은 보고에서 웹 도식화(explainer)도 승인받았으면 이 도식을 explainer 패널 안에 넣고 따로 만들지
     않는다.
