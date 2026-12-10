@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 
-import { isLiveRoomState } from "@/features/live-room/liveRoomEntryState";
 import { MANUAL_RECORD_PARAMS } from "@/features/manual-record/useOpenManualRecord";
 import { plannerEntryOf } from "@/features/planner/useOpenPlanner";
 
@@ -21,15 +20,11 @@ import { postToNative } from "./bridge";
 /**
  * 어두운 전체 화면 라우트
  *
- * 세션 화면인 싱글룸 `/room/:id`, 소셜룸, 그룹 공부방이다.
+ * 세션 화면인 싱글룸 `/room/:id`와 그룹 공부방이다.
  * 결과 화면은 일반 테마라 `/result`가 붙은 하위 경로는 빼고 끝 세그먼트까지 맞는 경로만 본다.
  */
 function isDarkScreenPath(pathname: string): boolean {
-  return (
-    /^\/social\/room\/[^/]+$/.test(pathname) ||
-    /^\/room\/[^/]+$/.test(pathname) ||
-    /^\/social\/groups\/[^/]+\/room$/.test(pathname)
-  );
+  return /^\/room\/[^/]+$/.test(pathname) || /^\/social\/groups\/[^/]+\/room$/.test(pathname);
 }
 
 export function useNativeScreenReport(): void {
@@ -38,18 +33,7 @@ export function useNativeScreenReport(): void {
   useEffect(() => {
     // 복원에 필요한 화면별 쿼리 — 라우트마다 유실되면 동작이 달라지는 값만 명시적으로 싣는다.
     let restoreQuery: Record<string, string> | undefined;
-    if (location.pathname.startsWith("/social/room/")) {
-      // 소셜룸 초대코드. 정상 SPA 흐름은 router state에 있고, 복원된 문서(state 소실)는
-      // `?code` 쿼리로 입장했으므로 그쪽에서 읽는다 — 어느 쪽이든 다음 복원을 위해 다시
-      // 보고해야 한다.
-      const state: unknown = location.state;
-      const code = isLiveRoomState(state)
-        ? state.inviteCode
-        : new URLSearchParams(location.search).get("code");
-      if (code !== null) {
-        restoreQuery = { code };
-      }
-    } else if (location.pathname === "/planner") {
+    if (location.pathname === "/planner") {
       // 보던 날짜와 들어온 탭. 들어온 탭이 유실되면 복원된 플래너의 뒤로 가기가 스택 없이 기록 탭으로
       // 떨어져, 홈 탭 웹뷰에 기록 화면이 뜬다.
       const params = new URLSearchParams(location.search);

@@ -152,14 +152,9 @@ describe("isFullScreenPath", () => {
   });
 
   it("소셜 하위 화면과 프로필은 전체 화면이다 (BY-409)", () => {
-    for (const path of ["/social/code", "/social/join", "/profile"]) {
+    for (const path of ["/social/join", "/profile"]) {
       expect(isFullScreenPath(path)).toBe(true);
     }
-  });
-
-  it("실시간 룸은 동적 세그먼트까지 전체 화면이다 (BY-410)", () => {
-    expect(isFullScreenPath("/social/room/42")).toBe(true);
-    expect(isFullScreenPath("/social/room/0712")).toBe(true);
   });
 
   it("세션은 전체 화면이지만 목록에 없다 — 네이티브 모달이 이미 탭 바를 덮고, 탭 라우트로 돌아오지 않아 복귀 신호를 보낼 기회가 없다", () => {
@@ -188,8 +183,8 @@ describe("isNativeCoveredPath", () => {
     expect(isNativeCoveredPath("/room/1/result")).toBe(true);
   });
 
-  it("탭 라우트와 종일룸은 해당하지 않는다", () => {
-    for (const path of ["/home", "/records", "/social/room/1"]) {
+  it("탭 라우트와 그룹 공부방은 해당하지 않는다", () => {
+    for (const path of ["/home", "/records", "/social/groups/10/room"]) {
       expect(isNativeCoveredPath(path)).toBe(false);
     }
   });
@@ -420,10 +415,10 @@ describe("useNativeTabBarSync", () => {
     });
   });
 
-  it("종일룸(/social/room)에서도 모달이 열려도 차단을 싣지 않는다 — 전체 화면 라우트 처리로 이미 커버된다", async () => {
+  it("그룹 공부방에서 모달이 열려도 차단을 싣지 않는다 — 전체 화면 라우트 처리로 이미 커버된다", async () => {
     const postMessage = vi.fn();
     vi.stubGlobal("ReactNativeWebView", { postMessage });
-    renderAt("/social/room/42");
+    renderAt("/social/groups/10/room");
     postMessage.mockClear();
 
     openModal();
@@ -558,8 +553,8 @@ describe("toastBottomOffset", () => {
   });
 
   it("탭 바가 없는 전체 화면 라우트는 안전영역 위로 띄운다", () => {
-    expect(toastBottomOffset("/social/code", true)).toBe(SAFE);
-    expect(toastBottomOffset("/social/room/42", true)).toBe(SAFE);
+    expect(toastBottomOffset("/social/join", true)).toBe(SAFE);
+    expect(toastBottomOffset("/social/groups/10/room", true)).toBe(SAFE);
   });
 
   it("네이티브 모달로 뜬 세션 라우트는 안전영역 위로 띄운다", () => {

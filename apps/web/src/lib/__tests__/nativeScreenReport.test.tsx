@@ -42,22 +42,6 @@ describe("useNativeScreenReport", () => {
     expect(report.restoreQuery).toBeUndefined();
   });
 
-  it("소셜룸은 dark:true에 router state의 초대코드를 복원 쿼리로 싣는다", () => {
-    const postMessage = vi.fn();
-    vi.stubGlobal("ReactNativeWebView", { postMessage });
-
-    renderAt({
-      pathname: "/social/room/42",
-      search: "?userId=7",
-      state: { inviteCode: "0712" },
-    });
-
-    const report = lastReport(postMessage);
-    expect(report.path).toBe("/social/room/42");
-    expect(report.dark).toBe(true);
-    expect(report.restoreQuery).toEqual({ code: "0712" });
-  });
-
   it("그룹 공부방은 어두운 화면으로 보고하고 결과 화면은 아니다", () => {
     const postMessage = vi.fn();
     vi.stubGlobal("ReactNativeWebView", { postMessage });
@@ -68,15 +52,6 @@ describe("useNativeScreenReport", () => {
 
     renderAt({ pathname: "/social/groups/10/room/result" });
     expect(lastReport(postMessage)).toMatchObject({ dark: false });
-  });
-
-  it("소셜룸에 state가 없으면 ?code 쿼리를 복원 쿼리로 쓴다 — 복원된 문서의 재보고", () => {
-    const postMessage = vi.fn();
-    vi.stubGlobal("ReactNativeWebView", { postMessage });
-
-    renderAt({ pathname: "/social/room/42", search: "?userId=7&code=0712" });
-
-    expect(lastReport(postMessage).restoreQuery).toEqual({ code: "0712" });
   });
 
   it("플래너는 보던 날짜와 들어온 탭을 복원 쿼리로 싣는다 — 유실되면 뒤로 가기가 다른 탭 화면으로 간다", () => {
@@ -145,15 +120,6 @@ describe("useNativeScreenReport", () => {
     vi.stubGlobal("ReactNativeWebView", { postMessage });
 
     renderAt({ pathname: "/room/9/result", search: "?userId=7" });
-
-    expect(lastReport(postMessage).dark).toBe(false);
-  });
-
-  it("소셜룸 결과 화면도 dark:false다 — 룸이 아니라 일반 테마 결과 화면이다", () => {
-    const postMessage = vi.fn();
-    vi.stubGlobal("ReactNativeWebView", { postMessage });
-
-    renderAt({ pathname: "/social/room/42/result", search: "?userId=7" });
 
     expect(lastReport(postMessage).dark).toBe(false);
   });

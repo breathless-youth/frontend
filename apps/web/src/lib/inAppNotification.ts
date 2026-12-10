@@ -7,16 +7,12 @@ import { showNotificationToast } from "./toast";
 /**
  * 세션 경로인지
  *
- * 싱글룸, 소셜룸, 그룹 공부방과 그 결과 화면이다.
+ * 싱글룸, 그룹 공부방과 그 결과 화면이다.
  * 결과 화면도 방금 끝낸 세션의 흐름이라 알림 토스트로 끊지 않는다.
  * `lib/nativeScreenReport.ts`의 어두운 화면 목록과 겹치지만 그쪽은 결과 화면을 빼야 해서 따로 둔다.
  */
 export function isSessionRoute(pathname: string): boolean {
-  return (
-    pathname.startsWith("/room/") ||
-    pathname.startsWith("/social/room/") ||
-    /^\/social\/groups\/[^/]+\/room(?:\/|$)/.test(pathname)
-  );
+  return pathname.startsWith("/room/") || /^\/social\/groups\/[^/]+\/room(?:\/|$)/.test(pathname);
 }
 
 /**
