@@ -3,13 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as Amplitude from "@/lib/amplitude";
 
+import { createMockFocusDetector } from "../adapters/focusDetector";
 import {
   createMockSystemPauseSource,
   createSystemPauseSource,
 } from "../adapters/systemPauseSource";
 import type { RestoredSession } from "../restoreActiveSession";
 import { wasPausedAtReport } from "../sessionResume";
-import { AWAY_LIMIT_MS } from "../sessionTuning";
+import { AWAY_LIMIT_MS, SLEEP_GAP_MS } from "../sessionTuning";
 import type { StudyRoomSessionOptions } from "../useStudyRoomSession";
 import { useStudyRoomSession } from "../useStudyRoomSession";
 
@@ -416,5 +417,136 @@ describe("useStudyRoomSession 관리 모드 화면 가려짐", () => {
 
     expect(result.current.sessionState).toEqual({ kind: "PAUSE", trigger: "BACKGROUND" });
     expect(requests("PUT").filter(({ init }) => init.keepalive === true)).toHaveLength(0);
+  });
+
+  it("가려져도 측정을 이어 가는 관리 모드는 시계가 5분 뛰면 지난 tick 시각부터 일시정지한다", async () => {
+    const { result } = setup({ source: "MEASURED", keepMeasuringWhenHidden: true });
+    await advance(10_000);
+    const lastTickMs = Date.now();
+
+    vi.setSystemTime(lastTickMs + 5 * 60_000);
+    await advance(1_000);
+
+    expect(result.current.phase).toEqual({ name: "studying" });
+    expect(result.current.sessionState).toEqual({ kind: "PAUSE", trigger: "BACKGROUND" });
+    expect(result.current.pausedSinceMs).toBe(lastTickMs);
+    // 잠든 5분은 집중 시간에 더해지지 않는다.
+    expect(result.current.focusSec).toBeLessThanOrEqual(11);
+  });
+
+  it("가려져도 측정을 이어 가는 관리 모드는 시계가 2시간 뛰면 일시정지 자동 종료로 끝나고 공백을 세지 않는다", async () => {
+    const { result } = setup({ source: "MEASURED", keepMeasuringWhenHidden: true });
+    await advance(10_000);
+
+    vi.setSystemTime(Date.now() + 2 * 60 * 60_000);
+    await advance(1_000);
+
+    expect(result.current.phase.name).not.toBe("studying");
+    expect(result.current.focusSec).toBeLessThanOrEqual(11);
+    expect(result.current.endReason).toEqual({ kind: "AUTO", trigger: "BACKGROUND" });
+    expect(mocks.ended).toHaveBeenCalledWith(
+      expect.objectContaining({ endReason: "AUTO", pauseTrigger: "BACKGROUND" }),
+    );
+    const [submitted] = requests("POST");
+    expect(submitted!.body.focusSec).toBeLessThanOrEqual(11);
+  });
+
+  it("잠들기 직전 자리 비움 유예 중이었어도 깨어난 tick이 비집중을 먼저 확정하지 않고 공백을 일시정지로 남긴다", async () => {
+    const detector = createMockFocusDetector();
+    const { result } = setup({ source: "MEASURED", keepMeasuringWhenHidden: true, detector });
+    await advance(10_000);
+    act(() => detector.emit({ source: "AWAY", active: true }));
+    await advance(500);
+
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await advance(1_000);
+
+    expect(result.current.sessionState).toEqual({ kind: "PAUSE", trigger: "BACKGROUND" });
+    expect(result.current.focusSec).toBeLessThanOrEqual(11);
+  });
+
+  it("공백으로 일시정지하면 진행을 바로 보고한다", async () => {
+    setup({ source: "MEASURED", keepMeasuringWhenHidden: true });
+    await advance(10_000);
+    const before = requests("PUT").length;
+
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await advance(1_000);
+
+    expect(requests("PUT").length).toBeGreaterThan(before);
+    const body = requests("PUT")[before]!.body as {
+      reportedAt: string;
+      focusSec: number;
+      events: RestoredSession["events"];
+    };
+    expect(body.focusSec).toBeLessThanOrEqual(11);
+    expect(body.events.at(-1)).toMatchObject({ status: "PAUSE", endedAt: body.reportedAt });
+  });
+
+  it("휴식 중에 시계가 5분 뛰어도 지난 tick 시각부터 일시정지한다", async () => {
+    const { result } = setup({ source: "MEASURED", keepMeasuringWhenHidden: true });
+    await advance(10_000);
+    act(() => result.current.startBreak());
+    await advance(1_000);
+    const lastTickMs = Date.now();
+
+    vi.setSystemTime(lastTickMs + 5 * 60_000);
+    await advance(1_000);
+
+    expect(result.current.phase).toEqual({ name: "studying" });
+    expect(result.current.sessionState).toEqual({ kind: "PAUSE", trigger: "BACKGROUND" });
+    expect(result.current.pausedSinceMs).toBe(lastTickMs);
+  });
+
+  // 가짜 타이머는 시각을 옮기면 예약된 tick도 함께 밀어서, 다음 tick은 옮긴 시각에서 200ms 뒤에 온다.
+  it("tick 간격이 공백 기준과 정확히 같으면 일시정지하지 않는다", async () => {
+    const { result } = setup({ source: "MEASURED", keepMeasuringWhenHidden: true });
+    await advance(10_000);
+
+    vi.setSystemTime(Date.now() + SLEEP_GAP_MS - 200);
+    await advance(1_000);
+
+    expect(result.current.sessionState).toEqual({ kind: "FOCUS" });
+  });
+
+  it("tick 간격이 공백 기준을 조금이라도 넘으면 일시정지한다", async () => {
+    const { result } = setup({ source: "MEASURED", keepMeasuringWhenHidden: true });
+    await advance(10_000);
+
+    vi.setSystemTime(Date.now() + SLEEP_GAP_MS - 199);
+    await advance(1_000);
+
+    expect(result.current.sessionState).toEqual({ kind: "PAUSE", trigger: "BACKGROUND" });
+  });
+
+  it("자율 모드는 시계가 크게 뛰어도 일시정지하지 않는다", async () => {
+    const { result } = setup({ source: "TIMER", keepMeasuringWhenHidden: true });
+    await advance(10_000);
+
+    vi.setSystemTime(Date.now() + 2 * 60 * 60_000);
+    await advance(1_000);
+
+    expect(result.current.sessionState).toEqual({ kind: "FOCUS" });
+  });
+
+  it("가려지면 멈추는 기본 관리 모드는 시계가 뛰어도 공백 일시정지를 하지 않는다", async () => {
+    const { result } = setup({ source: "MEASURED" });
+    await advance(10_000);
+
+    vi.setSystemTime(Date.now() + 2 * 60 * 60_000);
+    await advance(1_000);
+
+    expect(result.current.sessionState).toEqual({ kind: "FOCUS" });
+  });
+
+  it("이미 직접 일시정지한 세션은 시계가 뛰어도 그 일시정지를 유지한다", async () => {
+    const { result } = setup({ source: "MEASURED", keepMeasuringWhenHidden: true });
+    await advance(10_000);
+    act(() => result.current.pause());
+
+    vi.setSystemTime(Date.now() + 2 * 60 * 60_000);
+    await advance(1_000);
+
+    expect(result.current.sessionState).toEqual({ kind: "PAUSE", trigger: "MANUAL" });
   });
 });

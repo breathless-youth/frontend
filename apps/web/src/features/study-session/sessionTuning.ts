@@ -49,3 +49,10 @@ export function autoEndAfterPauseMs(config: SessionTuningConfig): number | null 
  * 두 값이 어긋나면 이어서 공부할지 묻는 동안 서버가 먼저 기록을 확정한다.
  */
 export const AWAY_LIMIT_MS = 2 * 60 * 60_000;
+
+/**
+ * PC 관리 모드에서 절전으로 보는 시계 공백
+ *
+ * 숨은 탭의 감지 tick 간격은 Chrome·Safari 모두 2초 안팎이라 이 값보다 길게 끊기면 덮개를 닫았거나 절전에 들어간 것이다.
+ */
+export const SLEEP_GAP_MS = 60_000;
