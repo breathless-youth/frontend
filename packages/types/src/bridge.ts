@@ -511,7 +511,7 @@ export type ToNativeMessage =
    */
   | { type: "request-camera-permission"; atMs: number }
   /**
-   * OS 공유 시트를 열어달라는 요청 — 초대코드 공유(S9-2)가 보낸다.
+   * OS 공유 시트를 열어달라는 요청 — 그룹 초대 공유가 보낸다.
    *
    * **Android 웹뷰에는 `navigator.share`가 없다**(Web Share API는 Chrome 브라우저 전용,
    * 2026-08-20 에뮬레이터 실측) — iOS WKWebView는 시트가 떠서 웹이 직접 처리하고, Android만
@@ -558,7 +558,7 @@ export type ToNativeMessage =
       atMs: number;
     }
   /**
-   * 화면 회전 잠금 제어 — 실시간 룸(`/social/room/:id`)이 마운트 동안 `unlocked: true`,
+   * 화면 회전 잠금 제어 — 그룹 공부방(`/social/groups/:id/room`)이 마운트 동안 `unlocked: true`,
    * 언마운트에서 `false`를 보낸다. 룸은 탭 웹뷰 안 웹 라우트라 네이티브 화면 전환이 없어
    * 솔로 세션(`room/[id]`)의 마운트 기반 해제 경로를 탈 수 없다 — `set-back-lock`과 같은
    * 웹 주도 패턴으로 잠금을 제어한다.
@@ -832,9 +832,8 @@ export type HandlerMessage = Exclude<HostPassedMessage, { type: ScreenConsumedTy
  *
  * 두 가지 복구에 쓰인다. 웹 렌더러 프로세스가 죽으면:
  * 1. Android는 WebView를 재마운트하는데 초기 `source`가 탭 루트 경로라 사용자가 있던
- *    화면(소셜룸 등)을 잃는다 — `path`·`restoreQuery`가 돌아갈 곳을 알려준다.
- *    소셜룸은 router state(초대코드)가 재마운트에서 소실되므로 `restoreQuery.code`로
- *    실어 보내고, 웹 라우트가 이를 폴백 입장 정보로 받는다.
+ *    화면(그룹 공부방 등)을 잃는다 — `path`·`restoreQuery`가 돌아갈 곳을 알려준다.
+ *    router state가 재마운트에서 사라지는 화면은 되살릴 값을 `restoreQuery`로 실어 보낸다.
  * 2. 복구 동안 덮는 스플래시의 톤 — 어두운 룸·세션 화면에서 죽었는데 라이트 스켈레톤을
  *    덮으면 흰 번쩍임이 된다. `dark`가 다크 배경 스플래시를 고르게 한다.
  *
@@ -842,9 +841,9 @@ export type HandlerMessage = Exclude<HostPassedMessage, { type: ScreenConsumedTy
  */
 export interface ReportScreenMessage {
   type: "report-screen";
-  /** 쿼리 없는 pathname (예: `/social/room/42`). */
+  /** 쿼리 없는 pathname (예: `/social/groups/10/room`). */
   path: string;
-  /** 복원에 필요한 화면별 쿼리 (예: `{ code: "0712" }`). 없으면 생략. */
+  /** 복원에 필요한 화면별 쿼리 (예: 플래너의 `{ date: "2026-12-10" }`). 없으면 생략. */
   restoreQuery?: Record<string, string>;
   /** 어두운 전체 화면(룸·세션) 여부. */
   dark: boolean;
@@ -930,7 +929,7 @@ export interface SetTabBarMessage {
  *
  * 이 제스처는 설정 → 문의하기처럼 웹 안에서만 일어난 이동을 스와이프로 되돌리기 위해 웹뷰
  * 전체에 켜져 있다(`RemoteWebViewHost`의 `allowsBackForwardNavigationGestures` 주석). 그런데
- * 소셜룸 세션(`/social/room/:id`)에서는 같은 제스처의 히스토리 back이 **방을 이탈**시켜 제출 없이
+ * 그룹 공부방(`/social/groups/:id/room`)에서는 같은 제스처의 히스토리 back이 **방을 이탈**시켜 제출 없이
  * 측정이 유실된다. 세션 종료는 나가기 버튼으로만 확정하므로 세션 동안 웹이 이 제스처를 끈다
  * (Android 하드웨어 뒤로가기는 `set-back-lock`이 막는다).
  *
@@ -944,15 +943,15 @@ export interface SetBackGestureMessage {
 }
 
 /**
- * Android 하드웨어 뒤로가기 잠금 — 소셜룸 세션(`/social/room/:id`)이 보낸다.
+ * Android 하드웨어 뒤로가기 잠금 — 그룹 공부방(`/social/groups/:id/room`)이 보낸다.
  *
  * 세션 중 뒤로가기로 방을 이탈하면 제출 없이 측정이 유실된다. 싱글룸은 자기 네이티브
- * 화면(`app/room/[id].tsx`)의 `blockHardwareBack`으로 항상 막지만, 소셜룸은 탭 웹뷰 안
+ * 화면(`app/room/[id].tsx`)의 `blockHardwareBack`으로 항상 막지만, 그룹 공부방은 탭 웹뷰 안
  * 웹 라우팅이라 화면 단위 prop을 걸 자리가 없다 — 그래서 룸에 있는 동안만 웹이 이
  * 신호로 잠근다. 화면 내의 나가기 버튼으로만 세션을 종료할 수 있다(싱글룸과 같은 정책).
  *
  * `locked: false`로 되푸는 책임은 잠근 쪽(세션 언마운트)에 있다 — 풀린 상태가 기본값이다.
- * 네이티브는 잠금이 걸린 동안을 소셜룸 세션 중으로도 보고 업데이트 알림창을 미룬다.
+ * 네이티브는 잠금이 걸린 동안을 그룹 공부방 세션 중으로도 보고 업데이트 알림창을 미룬다.
  * 그래서 세션이 아닌 화면에서 이 잠금을 쓰면 그 화면도 세션 중으로 취급된다.
  * iOS 가장자리 스와이프는 `set-back-gesture`가 담당하고, 브라우저 단독 모드에서는
  * 발신돼도 받는 쪽이 없다.
@@ -1047,7 +1046,7 @@ export interface AnalyticsReadyMessage {
 export type MetaAppEventParamValue = string | number;
 
 /**
- * 웹이 아는 광고 전환을 네이티브 Meta SDK로 넘긴다 — 첫 공부 세션 시작·종료, 소셜룸 입장.
+ * 웹이 아는 광고 전환을 네이티브 Meta SDK로 넘긴다 — 첫 공부 세션 시작·종료와 순공 1분 달성.
  *
  * 앱 설치 광고의 성과 측정은 네이티브 SDK만 할 수 있다(설치 이벤트·iOS SKAdNetwork). SDK는 앱에 있고 전환은
  * 대부분 웹 화면에서 일어나므로, `track-event`(네이티브 → 웹 Amplitude)의 역방향으로 웹이 보낸다.

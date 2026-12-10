@@ -883,8 +883,6 @@ describe("소셜룸 이벤트 (BY-472)", () => {
   it("미초기화 상태에서는 전부 조용히 무시한다", async () => {
     const module = await loadModule();
 
-    module.trackSocialRoomCreated();
-    module.trackSocialRoomJoinFailed("ROOM_CLOSED");
     module.trackSocialRoomEntered(false);
     module.trackSocialRoomExited({
       memberCount: 2,
@@ -892,22 +890,9 @@ describe("소셜룸 이벤트 (BY-472)", () => {
       durationSec: 60,
       togetherSec: 0,
     });
-    module.trackSocialRoomRejoinFailed("leave", "ROOM_CLOSED");
     module.trackSocialRoomGraceExceeded();
 
     expect(mocks.track).not.toHaveBeenCalled();
-  });
-
-  it("입장 실패는 서버 코드를 reason으로 보존한다 — 문구가 아니라 코드로 집계해야 한다", async () => {
-    vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
-    const { initAmplitude, trackSocialRoomJoinFailed } = await loadModule();
-    initAmplitude();
-
-    trackSocialRoomJoinFailed("INVITE_CODE_NOT_FOUND");
-
-    expect(mocks.track).toHaveBeenCalledWith("social_room_join_failed", {
-      reason: "INVITE_CODE_NOT_FOUND",
-    });
   });
 
   it("입장·퇴장 이벤트가 유예 재입장·퇴장 사유·인원·체류 시간을 싣는다", async () => {
@@ -973,19 +958,6 @@ describe("소셜룸 이벤트 (BY-472)", () => {
     // 공개 여부가 없는 방은 빈 값도 싣지 않는다.
     const [, inviteExit] = mocks.track.mock.calls[2] as [string, Record<string, unknown>];
     expect(Object.keys(inviteExit)).not.toContain("visibility");
-  });
-
-  it("재입장 실패는 leave/retry 판정과 사유를 함께 싣는다", async () => {
-    vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
-    const { initAmplitude, trackSocialRoomRejoinFailed } = await loadModule();
-    initAmplitude();
-
-    trackSocialRoomRejoinFailed("retry", "HTTP_500");
-
-    expect(mocks.track).toHaveBeenCalledWith("social_room_rejoin_failed", {
-      kind: "retry",
-      reason: "HTTP_500",
-    });
   });
 });
 
@@ -1111,25 +1083,14 @@ describe("소셜 로그인 이벤트", () => {
 });
 
 describe("초대 루프 이벤트 (BY-472)", () => {
-  it("공유·링크 진입·스토어 이동을 각 속성과 함께 보낸다 — 초대코드 값은 어디에도 없다", async () => {
+  it("링크 진입·스토어 이동을 각 속성과 함께 보낸다 — 초대코드 값은 어디에도 없다", async () => {
     vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
-    const { initAmplitude, trackInviteShared, trackInviteLinkOpened, trackStoreLinkRedirected } =
-      await loadModule();
+    const { initAmplitude, trackInviteLinkOpened, trackStoreLinkRedirected } = await loadModule();
     initAmplitude();
 
-    trackInviteShared("shared", "code_page");
-    trackInviteShared("copied", "room_menu");
     trackInviteLinkOpened(true, "public");
     trackStoreLinkRedirected("android");
 
-    expect(mocks.track).toHaveBeenCalledWith("invite_shared", {
-      method: "shared",
-      source: "code_page",
-    });
-    expect(mocks.track).toHaveBeenCalledWith("invite_shared", {
-      method: "copied",
-      source: "room_menu",
-    });
     expect(mocks.track).toHaveBeenCalledWith("invite_link_opened", {
       has_code: true,
       invite_kind: "public",
@@ -1465,7 +1426,7 @@ describe("화면별 잔여 상호작용 이벤트 (BY-616 확장 2차)", () => {
     m.trackSessionNoticeConfirmed({ notice: "sub_minute", roomType: "single" });
     m.trackErrorRetryPressed("live_room_entry");
     m.trackErrorFallbackReloaded();
-    m.trackScreenBackPressed("/social/code");
+    m.trackScreenBackPressed("/social/join");
     m.trackForceUpdateStoreOpened();
     m.trackForceUpdatePrompted({ appVersion: "0.9.0", minVersion: "1.0.0" });
 
@@ -1501,7 +1462,7 @@ describe("화면별 잔여 상호작용 이벤트 (BY-616 확장 2차)", () => {
       ["session_notice_confirmed", { notice: "sub_minute", room_type: "single" }],
       ["error_retry_pressed", { screen: "live_room_entry" }],
       ["error_fallback_reloaded"],
-      ["screen_back_pressed", { path: "/social/code" }],
+      ["screen_back_pressed", { path: "/social/join" }],
       ["force_update_store_opened", { source: "web" }],
       ["force_update_prompted", { source: "web", app_version: "0.9.0", min_version: "1.0.0" }],
     ]);
@@ -1514,12 +1475,11 @@ describe("최종 검토 추가 이벤트 (BY-616, 2026-09-05)", () => {
 
     m.trackSessionOrientationChanged({ orientation: "landscape", roomType: "single" });
     m.trackSessionSimpleModeToggled(true);
-    m.trackSocialRoomCreateFailed("HTTP_500");
 
     expect(mocks.track).not.toHaveBeenCalled();
   });
 
-  it("세션 회전·심플 모드·방 생성 실패를 정해진 이름·속성으로 보낸다", async () => {
+  it("세션 회전·심플 모드를 정해진 이름·속성으로 보낸다", async () => {
     vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
     const m = await loadModule();
     m.initAmplitude();
@@ -1527,13 +1487,11 @@ describe("최종 검토 추가 이벤트 (BY-616, 2026-09-05)", () => {
     m.trackSessionOrientationChanged({ orientation: "landscape", roomType: "social" });
     m.trackSessionSimpleModeToggled(false);
     m.trackSessionSimpleModeToggled(true, "expanded");
-    m.trackSocialRoomCreateFailed("NETWORK_OR_UNKNOWN");
 
     expect(mocks.track.mock.calls).toEqual([
       ["session_orientation_changed", { orientation: "landscape", room_type: "social" }],
       ["session_simple_mode_toggled", { on: false }],
       ["session_simple_mode_toggled", { on: true, from: "expanded" }],
-      ["social_room_create_failed", { reason: "NETWORK_OR_UNKNOWN" }],
     ]);
   });
 });
@@ -2405,25 +2363,19 @@ describe("푸시 타겟용 user property", () => {
     expect(sentSets()).toEqual([[["used_social", true]], [["used_single", true]]]);
   });
 
-  it("초대 공유 성공·배경음 켬·타임랩스 공유 탭은 행동 이력을 한 번만 남기고, 실패·끔은 남기지 않는다", async () => {
+  it("배경음 켬·타임랩스 공유 탭은 행동 이력을 한 번만 남기고, 끔은 남기지 않는다", async () => {
     vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
     const m = await loadModule();
     m.initAmplitude();
 
-    m.trackInviteShared("failed", "code_page");
     m.trackAmbientSoundChanged({ sounds: [], source: "dialog", roomType: "single" });
     expect(mocks.identify).not.toHaveBeenCalled();
 
-    m.trackInviteShared("copied", "room_menu");
     m.trackAmbientSoundChanged({ sounds: ["white"], source: "auto_start", roomType: "single" });
     m.trackAmbientSoundChanged({ sounds: ["white", "rain"], source: "dialog", roomType: "social" });
     m.trackTimelapseShareTapped({ button: "save", result: "saved", entry: "list" });
 
-    expect(sentSets()).toEqual([
-      [["invite_shared", true]],
-      [["ambient_sound_used", true]],
-      [["timelapse_shared", true]],
-    ]);
+    expect(sentSets()).toEqual([[["ambient_sound_used", true]], [["timelapse_shared", true]]]);
   });
 });
 
@@ -2614,8 +2566,6 @@ describe("이번에 더한 속성의 Firebase 전달", () => {
     m.trackSubjectSheetOpened("button", "single");
     m.trackSubjectItemAdded("task", false, "single");
     m.trackAmbientSoundDuckToggled(true, "social");
-    m.trackInviteShared("shared", "code_page");
-    m.trackInviteShared("shared", "room_menu");
 
     const strings = mocks.track.mock.calls.flatMap(([name, payload]) => [
       name as string,
