@@ -5,7 +5,7 @@ import type { SessionState } from "../sessionState";
  *
  * 시트의 표정 순서와 같다.
  * 점프 칸은 시트에 있지만 지금은 어떤 상태에도 쓰지 않는다.
- * 실루엣 칸은 자리를 비운 상태에만 쓴다.
+ * 실루엣 칸은 자리를 비운 상태와 꺼낸 창의 일시정지에 쓴다.
  */
 export const MASCOT_CELL = {
   base: 0,
@@ -56,6 +56,16 @@ export function mascotCellFor(state: SessionState): MascotCell {
           return MASCOT_CELL.blank;
       }
   }
+}
+
+/**
+ * 꺼낸 창 마스코트 칸
+ *
+ * 꺼낸 창은 다른 일을 하며 곁눈으로 보는 창이라 비집중 원인별 표정을 쓰지 않는다.
+ * 멈춘 동안만 실루엣으로 바꿔 측정 중인지 아닌지만 알린다.
+ */
+export function popOutMascotCell(state: SessionState): MascotCell {
+  return state.kind === "PAUSE" ? MASCOT_CELL.silhouette : MASCOT_CELL.focus;
 }
 
 /**

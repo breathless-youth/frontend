@@ -57,9 +57,12 @@ const IDLE_BLINK_FRAMES: readonly MascotFrame[] = [
  */
 export function SessionMascot({
   state,
+  cellFor = mascotCellFor,
   className,
 }: {
   state: SessionState;
+  /** 상태를 시트 칸으로 바꾸는 규칙. 꺼낸 창처럼 표정 규칙이 다른 곳이 넘긴다. */
+  cellFor?: (state: SessionState) => MascotCell;
   /**
    * 자리를 덮어쓰는 클래스
    *
@@ -67,7 +70,7 @@ export function SessionMascot({
    */
   className?: string;
 }) {
-  const cell = mascotCellFor(state);
+  const cell = cellFor(state);
   const sheetRef = useRef<HTMLImageElement>(null);
   const prevCellRef = useRef<MascotCell | null>(null);
 
@@ -77,6 +80,8 @@ export function SessionMascot({
     prevCellRef.current = cell;
     const sheet = sheetRef.current;
     if (sheet === null || !canAnimate()) return;
+    // 꺼낸 창에 그려지면 원래 탭이 숨어 있어도 이 창은 보이므로 그려진 문서의 숨김을 본다.
+    const doc = sheet.ownerDocument;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let running: Animation | null = null;
     // 이미 끝난 애니메이션의 후속 처리는 정리 함수가 돈 뒤에도 실행되어서 지난 표정의 깜빡임을 잡지 않게 막는다.
@@ -91,7 +96,7 @@ export function SessionMascot({
       if (!active) return;
       stop();
       // 화면이 꺼진 동안에는 아무도 보지 않으니 타이머를 걸지 않는다.
-      if (!canBlink(cell) || document.hidden) return;
+      if (!canBlink(cell) || doc.hidden) return;
       timer = setTimeout(() => {
         // 기다리는 사이에 모션 축소를 켰으면 이 표정에서는 더 깜빡이지 않는다.
         if (!active || !canAnimate()) return;
@@ -110,11 +115,11 @@ export function SessionMascot({
     } else {
       running.finished.then(scheduleBlink, () => {});
     }
-    document.addEventListener("visibilitychange", scheduleBlink);
+    doc.addEventListener("visibilitychange", scheduleBlink);
     return () => {
       active = false;
       stop();
-      document.removeEventListener("visibilitychange", scheduleBlink);
+      doc.removeEventListener("visibilitychange", scheduleBlink);
     };
   }, [cell]);
 
