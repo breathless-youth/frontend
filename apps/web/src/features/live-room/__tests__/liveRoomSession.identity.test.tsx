@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as tokenSourceModule from "@/lib/auth/tokenSource";
 import type { AuthSnapshot, TokenSource } from "@/lib/auth/tokenSource";
 
-import { LiveRoomPage } from "../LiveRoomPage";
+import { GroupRoomPage } from "@/routes/GroupRoomPage";
 
 const mocks = vi.hoisted(() => ({ source: null as TokenSource | null }));
 vi.mock("@/lib/auth/tokenSource", async (importOriginal) => ({
@@ -38,10 +38,10 @@ function pendingSource(): { source: TokenSource; arrive: (userId: number) => voi
 
 function renderRoom() {
   return render(
-    <MemoryRouter initialEntries={["/social/room/12?code=5436"]}>
+    <MemoryRouter initialEntries={["/social/groups/10/room"]}>
       <Routes>
-        <Route path="/social" element={<div>소셜 홈</div>} />
-        <Route path="/social/room/:roomId" element={<LiveRoomPage />} />
+        <Route path="/social" element={<div>그룹 탭</div>} />
+        <Route path="/social/groups/:groupId/room" element={<GroupRoomPage />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -51,24 +51,25 @@ afterEach(() => {
   mocks.source = null;
 });
 
-describe("LiveRoomPage — 신원 대기", () => {
+describe("공용 공부방 본체 — 신원 대기", () => {
   /**
-   * 회귀 가드 — BY-528이 웹뷰 URL에서 userId를 빼면서 첫 렌더의 `userId`가 항상 null이 됐다.
-   * 그걸 "못 들어감"으로 읽으면, `/social`을 거치지 않고 방 URL을 직접 여는 렌더러 사망
-   * 복구(BY-436)가 복구하려던 그 방에서 쫓겨난다.
+   * 회귀 가드
+   *
+   * 웹뷰 주소에서 userId를 뺀 뒤로 첫 렌더의 `userId`는 늘 null이다.
+   * 그걸 "못 들어감"으로 읽으면 주소만으로 방을 다시 여는 렌더러 사망 복구가 그 방에서 쫓겨난다.
    */
-  it("신원이 도착하기 전에는 소셜 홈으로 내보내지 않는다", () => {
+  it("신원이 도착하기 전에는 그룹 탭으로 내보내지 않는다", () => {
     const { source } = pendingSource();
     mocks.source = source;
 
     renderRoom();
 
-    expect(screen.queryByText("소셜 홈")).not.toBeInTheDocument();
+    expect(screen.queryByText("그룹 탭")).not.toBeInTheDocument();
   });
 
   it("출처가 없으면(브라우저 단독) 기다리지 않고 지금처럼 내보낸다", () => {
     renderRoom();
 
-    expect(screen.getByText("소셜 홈")).toBeInTheDocument();
+    expect(screen.getByText("그룹 탭")).toBeInTheDocument();
   });
 });

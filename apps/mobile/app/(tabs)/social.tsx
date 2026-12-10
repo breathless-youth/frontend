@@ -15,7 +15,7 @@ export default function SocialScreen() {
   const params = useLocalSearchParams<{ code?: string; at?: string; path?: string }>();
   const { code, at } = params;
   const inviteCode = typeof code === "string" && code !== "" ? code : undefined;
-  // 푸시 알림은 path 파라미터로 이 탭 안의 웹 경로(초대코드 공유 등)를 연다(`lib/tabDeepLink.ts`).
+  // 푸시 알림은 path 파라미터로 이 탭 안의 웹 경로(그룹 홈 등)를 연다(`lib/tabDeepLink.ts`).
   const target = remoteScreenInput(params, "/social");
   // 같은 코드로 다시 들어와도 다시 마운트되도록 일회용 값(at)을 key에 섞는다.
   const screenKey = inviteCode !== undefined ? `invite-${inviteCode}-${at ?? ""}` : target.key;

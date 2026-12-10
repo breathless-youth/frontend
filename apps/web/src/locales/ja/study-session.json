@@ -72,14 +72,12 @@
     "resume": "再開",
     "exit": "勉強を終了",
     "simpleModeToggle": "シンプルモードに切り替え",
-    "subjectSelected": "科目を選択中",
     "bar": "勉強の操作"
   },
   "moreMenu": {
     "trigger": "その他",
     "flipCamera": "カメラを切り替え",
     "help": "ヘルプを見る",
-    "shareInvite": "招待コードを共有",
     "timer": "タイマー",
     "viewStudy": "勉強時間で表示",
     "viewFocus": "集中時間で表示",

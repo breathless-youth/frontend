@@ -73,12 +73,8 @@ describe("resolveLiveRoomDoneNavigation", () => {
 describe("공부방을 나간 뒤의 경로와 안내", () => {
   it("공부방 경로는 그룹 홈과 그룹 결과 화면이다", () => {
     expect(liveRoomHomePath({ kind: "group", groupId: 10 })).toBe("/social/groups/10");
-    expect(liveRoomResultPath({ kind: "group", groupId: 10 }, 123)).toBe(
+    expect(liveRoomResultPath({ kind: "group", groupId: 10 })).toBe(
       "/social/groups/10/room/result",
-    );
-    expect(liveRoomHomePath({ kind: "invite", inviteCode: "0712" })).toBe("/social");
-    expect(liveRoomResultPath({ kind: "invite", inviteCode: "0712" }, 42)).toBe(
-      "/social/room/42/result",
     );
     expect(kickedNotice("새벽 5시 기상 공시반")).toBe("새벽 5시 기상 공시반에서 내보내졌어요");
     expect(kickedNotice(null)).toBe("그룹에서 내보내졌어요");

@@ -161,13 +161,6 @@ export const API_ENDPOINTS = {
   /** `POST /api/study-sessions/manual`, `PATCH`·`DELETE /api/study-sessions/manual/{id}`: 수동 기록. 구 앱이 부른 적 없는 새 경로다. */
   studySessionManual: { version: "1", parsedBy: "apps/web/src/lib/manualRecordApi.ts" },
 
-  /** `POST /api/rooms` — 방 생성 */
-  roomCreate: { version: "2", legacy: "1", parsedBy: "apps/web/src/lib/roomApi.ts createRoom" },
-  /** `POST /api/rooms/join` — 방 참여 */
-  roomJoin: { version: "2", legacy: "1", parsedBy: "apps/web/src/lib/roomApi.ts joinRoom" },
-  /** `POST /api/rooms/{roomId}/leave` — 방 퇴장 */
-  roomLeave: { version: "2", legacy: "1", parsedBy: "apps/web/src/lib/roomApi.ts leaveRoom" },
-
   /** `/api/groups`와 `/api/group-applications` 이하 전부: 그룹 공부방. 새 경로라 구 앱 명세가 없다. */
   groups: { version: "1", parsedBy: "apps/web/src/lib/groupRoomApi.ts" },
   /** `/api/blocks` 이하 전부: 차단 목록과 차단 해제. 새 경로라 구 앱 명세가 없다. */

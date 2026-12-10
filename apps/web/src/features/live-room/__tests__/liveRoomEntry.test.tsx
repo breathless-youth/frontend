@@ -4,19 +4,16 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 
+import type { GroupRoomJoinResponse, IceServer } from "@focusmakers/types";
+
 import type { CameraAdapter } from "@/features/study-session/adapters/cameraAdapter";
 import type * as Amplitude from "@/lib/amplitude";
 import { trackSocialRoomEntered } from "@/lib/amplitude";
 import { NATIVE_MESSAGE_ENTRY } from "@/lib/bridge";
-import type * as MetaAppEvents from "@/lib/metaAppEvents";
-import { trackMetaSocialRoomEntered } from "@/lib/metaAppEvents";
-import { renewLiveRoomSeat } from "@/lib/roomApi";
+import { joinGroupRoom } from "@/lib/groupRoomApi";
 import * as subjectApi from "@/lib/subjectApi";
-import * as groupRoomApi from "@/lib/groupRoomApi";
 
 import { LiveRoomEntry } from "../LiveRoomEntry";
-import type { LiveRoomLocationState } from "../liveRoomEntryState";
-import type { LiveRoomKind } from "../roomKind";
 
 /**
  * 입장 단계(미리보기 모달 없이 카메라 꺼짐 자동 입장) 검증.
@@ -29,14 +26,10 @@ import type { LiveRoomKind } from "../roomKind";
 vi.mock("@/features/study-session/useActiveSessionRestore", () => ({
   useActiveSessionRestore: () => ({ settled: true, restored: null }),
 }));
-vi.mock("@/lib/roomApi", () => ({ renewLiveRoomSeat: vi.fn() }));
+vi.mock("@/lib/groupRoomApi");
 vi.mock("@/lib/amplitude", async (importOriginal) => ({
   ...(await importOriginal<typeof Amplitude>()),
   trackSocialRoomEntered: vi.fn(),
-}));
-vi.mock("@/lib/metaAppEvents", async (importOriginal) => ({
-  ...(await importOriginal<typeof MetaAppEvents>()),
-  trackMetaSocialRoomEntered: vi.fn(),
 }));
 vi.mock("@/lib/profileQueries", () => ({
   profileQuery: (userId: number) => ({
@@ -50,9 +43,18 @@ vi.mock("../LiveRoomSession", () => ({
   ),
 }));
 
-const mockedRenewSeat = vi.mocked(renewLiveRoomSeat);
+const mockedJoin = vi.mocked(joinGroupRoom);
 const mockedTrackEntered = vi.mocked(trackSocialRoomEntered);
-const mockedTrackMetaEntered = vi.mocked(trackMetaSocialRoomEntered);
+
+const SEAT: GroupRoomJoinResponse = {
+  roomId: 1,
+  graceRejoin: false,
+  cameraOn: null,
+  micOn: null,
+  onBreak: null,
+  iceServers: [],
+  iceTtlSeconds: 60,
+};
 
 function fakeCamera(): CameraAdapter & { startCalls: number } {
   const adapter = {
@@ -72,22 +74,21 @@ function fakeCamera(): CameraAdapter & { startCalls: number } {
 }
 
 function renderEntry(
-  entryState: LiveRoomLocationState,
+  entryState: { graceRejoin?: boolean; iceServers?: IceServer[] } = {},
   camera = fakeCamera(),
   initialSubjectId?: number,
   initialSubjectVerified?: { userId: number; subjectId: number; validUntil: number },
-  room: LiveRoomKind = { kind: "invite", inviteCode: entryState.inviteCode },
 ) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={["/social/room/1?userId=7"]}>
+      <MemoryRouter initialEntries={["/social/groups/8/room?userId=7"]}>
         <Routes>
           <Route
-            path="/social/room/:roomId"
+            path="/social/groups/:groupId/room"
             element={
               <LiveRoomEntry
-                room={room}
+                room={{ kind: "group", groupId: 8 }}
                 initialRoomId={1}
                 userId={7}
                 graceRejoin={entryState.graceRejoin === true}
@@ -101,7 +102,7 @@ function renderEntry(
               />
             }
           />
-          <Route path="/social" element={<div data-testid="social-home-stub" />} />
+          <Route path="/social/groups/:groupId" element={<div data-testid="group-home-stub" />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -121,29 +122,21 @@ it("선택 과목 조회가 실패하면 그룹 입장을 막고 재시도 뒤 �
     .mockResolvedValueOnce([
       { id: 3, name: "수학", colorIndex: 0, studySec: 0, focusSec: 0, tasks: [] },
     ]);
-  const joinGroup = vi.spyOn(groupRoomApi, "joinGroupRoom").mockResolvedValue({
-    roomId: 1,
-    graceRejoin: false,
-    iceServers: [],
-    cameraOn: null,
-    micOn: null,
-    onBreak: null,
-    iceTtlSeconds: 60,
-  });
-  renderEntry({ inviteCode: "1234" }, fakeCamera(), 3, undefined, { kind: "group", groupId: 8 });
+  mockedJoin.mockResolvedValue(SEAT);
+  renderEntry({}, fakeCamera(), 3);
   await screen.findByText("과목을 불러오지 못했어요");
   expect(screen.queryByTestId("session")).toBeNull();
-  expect(joinGroup).not.toHaveBeenCalled();
+  expect(mockedJoin).not.toHaveBeenCalled();
   expect(screen.getByRole("button", { name: "뒤로 가기" })).toBeEnabled();
   await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
   expect(await screen.findByTestId("session")).toHaveTextContent("3");
-  expect(joinGroup).toHaveBeenCalledOnce();
+  expect(mockedJoin).toHaveBeenCalledOnce();
 });
 
 it("같은 계정에서 좌석 예약 전에 확인한 과목은 입장 시 재조회하지 않는다", async () => {
   const list = vi.spyOn(subjectApi, "listSubjects").mockRejectedValue(new Error("offline"));
-  mockedRenewSeat.mockResolvedValue({ iceServers: [] } as never);
-  renderEntry({ inviteCode: "1234" }, fakeCamera(), 3, {
+  mockedJoin.mockResolvedValue(SEAT);
+  renderEntry({}, fakeCamera(), 3, {
     userId: 7,
     subjectId: 3,
     validUntil: Date.now() + 30000,
@@ -154,8 +147,8 @@ it("같은 계정에서 좌석 예약 전에 확인한 과목은 입장 시 재�
 
 it("좌석 응답을 기다리는 동안 확인 기한이 지나면 과목을 다시 확인한다", async () => {
   const list = vi.spyOn(subjectApi, "listSubjects").mockRejectedValue(new Error("offline"));
-  mockedRenewSeat.mockImplementationOnce(() => new Promise(() => {}));
-  renderEntry({ inviteCode: "1234" }, fakeCamera(), 3, {
+  mockedJoin.mockImplementationOnce(() => new Promise(() => {}));
+  renderEntry({}, fakeCamera(), 3, {
     userId: 7,
     subjectId: 3,
     validUntil: Date.now() + 60,
@@ -169,13 +162,13 @@ it("히스토리 상태로 다시 열린 화면에서는 만료된 과목 확인
   let now = Date.now();
   vi.spyOn(Date, "now").mockImplementation(() => now);
   const list = vi.spyOn(subjectApi, "listSubjects").mockRejectedValue(new Error("offline"));
-  mockedRenewSeat.mockImplementation(() => new Promise(() => {}));
+  mockedJoin.mockImplementation(() => new Promise(() => {}));
   const proof = { userId: 7, subjectId: 3, validUntil: now + 30000 };
-  renderEntry({ inviteCode: "1234" }, fakeCamera(), 3, proof);
+  renderEntry({}, fakeCamera(), 3, proof);
   expect(list).not.toHaveBeenCalled();
   cleanup();
   now += 30001;
-  renderEntry({ inviteCode: "1234" }, fakeCamera(), 3, proof);
+  renderEntry({}, fakeCamera(), 3, proof);
   await screen.findByText("과목을 불러오지 못했어요");
   expect(list).toHaveBeenCalledOnce();
   expect(screen.queryByTestId("session")).toBeNull();
@@ -187,48 +180,48 @@ it.each([
   { userId: 7, subjectId: 3, validUntil: Date.now() - 1 },
 ])("다른 계정·과목 또는 만료된 검증은 재확인한다", async (proof) => {
   const list = vi.spyOn(subjectApi, "listSubjects").mockRejectedValue(new Error("offline"));
-  mockedRenewSeat.mockResolvedValue({ iceServers: [] } as never);
-  renderEntry({ inviteCode: "1234" }, fakeCamera(), 3, proof);
+  mockedJoin.mockResolvedValue(SEAT);
+  renderEntry({}, fakeCamera(), 3, proof);
   await screen.findByText("과목을 불러오지 못했어요");
   expect(list).toHaveBeenCalled();
   expect(screen.queryByTestId("session")).toBeNull();
 });
 
-it("과목 확인 오류에서 키보드로 뒤로 가면 초대 방 입장 없이 돌아간다", async () => {
+it("과목 확인 오류에서 키보드로 뒤로 가면 자리 잡기 없이 그룹 홈으로 돌아간다", async () => {
   vi.spyOn(subjectApi, "listSubjects").mockRejectedValueOnce(new Error("offline"));
-  mockedRenewSeat.mockResolvedValue({ iceServers: [] } as never);
-  renderEntry({ inviteCode: "1234" }, fakeCamera(), 3);
+  mockedJoin.mockResolvedValue(SEAT);
+  renderEntry({}, fakeCamera(), 3);
   await screen.findByText("과목을 불러오지 못했어요");
   const back = screen.getByRole("button", { name: "뒤로 가기" });
   back.focus();
   await userEvent.keyboard("{Enter}");
-  expect(screen.getByTestId("social-home-stub")).toBeInTheDocument();
-  expect(mockedRenewSeat).not.toHaveBeenCalled();
+  expect(screen.getByTestId("group-home-stub")).toBeInTheDocument();
+  expect(mockedJoin).not.toHaveBeenCalled();
 });
 
 it("입장 단계에서 미리보기 카메라를 시작하지 않는다", async () => {
-  mockedRenewSeat.mockResolvedValue({ iceServers: [] } as never);
+  mockedJoin.mockResolvedValue(SEAT);
 
-  const camera = renderEntry({ inviteCode: "1234" });
+  const camera = renderEntry({});
   await screen.findByTestId("session");
 
   expect(camera.startCalls).toBe(0);
 });
 
 it("자동 입장한다 — join을 부르고 세션을 연다", async () => {
-  mockedRenewSeat.mockResolvedValue({ iceServers: [] } as never);
+  mockedJoin.mockResolvedValue(SEAT);
 
-  renderEntry({ inviteCode: "1234" });
+  renderEntry({});
 
   await screen.findByTestId("session");
-  expect(mockedRenewSeat).toHaveBeenCalledTimes(1);
-  expect(mockedRenewSeat).toHaveBeenCalledWith("1234");
+  expect(mockedJoin).toHaveBeenCalledTimes(1);
+  expect(mockedJoin).toHaveBeenCalledWith(8);
 });
 
 it("join 실패 시 오류와 재시도 수단을 보여주고 카메라는 시작하지 않는다", async () => {
-  mockedRenewSeat.mockRejectedValue(new Error("network"));
+  mockedJoin.mockRejectedValue(new Error("network"));
 
-  const camera = renderEntry({ inviteCode: "1234" });
+  const camera = renderEntry({});
 
   await screen.findByText(/다시 확인|가득|잠시 후|실패|오류/);
   expect(screen.queryByTestId("session")).toBeNull();
@@ -236,35 +229,33 @@ it("join 실패 시 오류와 재시도 수단을 보여주고 카메라는 시�
 });
 
 it("graceRejoin은 join 없이 바로 입장한다", async () => {
-  renderEntry({ inviteCode: "1234", graceRejoin: true, iceServers: [] });
+  renderEntry({ graceRejoin: true, iceServers: [] });
 
   await screen.findByTestId("session");
-  expect(mockedRenewSeat).not.toHaveBeenCalled();
+  expect(mockedJoin).not.toHaveBeenCalled();
 });
 
-it("입장 계측은 입장당 1회이고 유예 재입장은 Meta 전환을 세지 않는다", async () => {
-  mockedRenewSeat.mockResolvedValue({ iceServers: [] } as never);
+it("입장 계측은 입장당 1회이고 유예 재입장은 grace_rejoin으로 싣는다", async () => {
+  mockedJoin.mockResolvedValue(SEAT);
 
-  renderEntry({ inviteCode: "1234" });
+  renderEntry({});
   await screen.findByTestId("session");
   expect(mockedTrackEntered).toHaveBeenCalledTimes(1);
   expect(mockedTrackEntered).toHaveBeenLastCalledWith(false);
-  expect(mockedTrackMetaEntered).toHaveBeenCalledTimes(1);
 
   cleanup();
-  renderEntry({ inviteCode: "1234", graceRejoin: true, iceServers: [] });
+  renderEntry({ graceRejoin: true, iceServers: [] });
   await screen.findByTestId("session");
   expect(mockedTrackEntered).toHaveBeenCalledTimes(2);
   expect(mockedTrackEntered).toHaveBeenLastCalledWith(true);
-  expect(mockedTrackMetaEntered).toHaveBeenCalledTimes(1);
 });
 
 it("브리지가 있으면 게이트를 발신하고, 허용 응답이면 입장한다", async () => {
   const postMessage = vi.fn();
   (globalThis as { ReactNativeWebView?: unknown }).ReactNativeWebView = { postMessage };
-  mockedRenewSeat.mockResolvedValue({ iceServers: [] } as never);
+  mockedJoin.mockResolvedValue(SEAT);
 
-  renderEntry({ inviteCode: "1234" });
+  renderEntry({});
 
   // 회전 훅(set-orientation)도 마운트에 발신하므로 첫 호출을 단정하지 않고 목록에서 찾는다.
   await waitFor(() => {
@@ -280,12 +271,12 @@ it("브리지가 있으면 게이트를 발신하고, 허용 응답이면 입장
   await screen.findByTestId("session");
 });
 
-it("게이트가 거부면 join 없이 소셜 홈으로 돌아간다 — 권한 안내 화면 뒤에 룸이 남으면 안 된다", async () => {
+it("게이트가 거부면 join 없이 그룹 홈으로 돌아간다 — 권한 안내 화면 뒤에 룸이 남으면 안 된다", async () => {
   const postMessage = vi.fn();
   (globalThis as { ReactNativeWebView?: unknown }).ReactNativeWebView = { postMessage };
-  mockedRenewSeat.mockResolvedValue({ iceServers: [] } as never);
+  mockedJoin.mockResolvedValue(SEAT);
 
-  const camera = renderEntry({ inviteCode: "1234" });
+  const camera = renderEntry({});
 
   await waitFor(() => {
     const types = postMessage.mock.calls.map((call) => JSON.parse(call[0] as string).type);
@@ -297,8 +288,8 @@ it("게이트가 거부면 join 없이 소셜 홈으로 돌아간다 — 권한 
   ];
   entry(JSON.stringify({ type: "camera-gate-result", granted: false, atMs: 1 }));
 
-  await screen.findByTestId("social-home-stub");
-  expect(mockedRenewSeat).not.toHaveBeenCalled();
+  await screen.findByTestId("group-home-stub");
+  expect(mockedJoin).not.toHaveBeenCalled();
   expect(camera.startCalls).toBe(0);
   expect(screen.queryByTestId("session")).toBeNull();
 });
@@ -307,7 +298,7 @@ it("graceRejoin도 권한 게이트를 탄다 — 허용이면 join 없이 입�
   const postMessage = vi.fn();
   (globalThis as { ReactNativeWebView?: unknown }).ReactNativeWebView = { postMessage };
 
-  renderEntry({ inviteCode: "1234", graceRejoin: true, iceServers: [] });
+  renderEntry({ graceRejoin: true, iceServers: [] });
 
   await waitFor(() => {
     const types = postMessage.mock.calls.map((call) => JSON.parse(call[0] as string).type);
@@ -320,14 +311,14 @@ it("graceRejoin도 권한 게이트를 탄다 — 허용이면 join 없이 입�
   entry(JSON.stringify({ type: "camera-gate-result", granted: true, atMs: 1 }));
 
   await screen.findByTestId("session");
-  expect(mockedRenewSeat).not.toHaveBeenCalled();
+  expect(mockedJoin).not.toHaveBeenCalled();
 });
 
-it("graceRejoin에서 권한이 거부되면 입장하지 않고 소셜 홈으로 돌아간다", async () => {
+it("graceRejoin에서 권한이 거부되면 입장하지 않고 그룹 홈으로 돌아간다", async () => {
   const postMessage = vi.fn();
   (globalThis as { ReactNativeWebView?: unknown }).ReactNativeWebView = { postMessage };
 
-  renderEntry({ inviteCode: "1234", graceRejoin: true, iceServers: [] });
+  renderEntry({ graceRejoin: true, iceServers: [] });
 
   await waitFor(() => {
     const types = postMessage.mock.calls.map((call) => JSON.parse(call[0] as string).type);
@@ -339,8 +330,8 @@ it("graceRejoin에서 권한이 거부되면 입장하지 않고 소셜 홈으�
   ];
   entry(JSON.stringify({ type: "camera-gate-result", granted: false, atMs: 1 }));
 
-  await screen.findByTestId("social-home-stub");
-  expect(mockedRenewSeat).not.toHaveBeenCalled();
+  await screen.findByTestId("group-home-stub");
+  expect(mockedJoin).not.toHaveBeenCalled();
   expect(screen.queryByTestId("session")).toBeNull();
 });
 
@@ -352,9 +343,9 @@ it("graceRejoin에서 권한이 거부되면 입장하지 않고 소셜 홈으�
 it("룸에 들어가면 회전 잠금 해제를 요청한다", async () => {
   const postMessage = vi.fn();
   (globalThis as { ReactNativeWebView?: unknown }).ReactNativeWebView = { postMessage };
-  mockedRenewSeat.mockResolvedValue({ iceServers: [] } as never);
+  mockedJoin.mockResolvedValue(SEAT);
 
-  renderEntry({ inviteCode: "1234" });
+  renderEntry({});
 
   await waitFor(() => {
     const sent = postMessage.mock.calls.map((call) => JSON.parse(call[0] as string));

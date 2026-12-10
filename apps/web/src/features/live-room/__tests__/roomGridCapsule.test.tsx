@@ -24,7 +24,6 @@ function groupGrid(count: number, capsuleShown: boolean) {
       myVideo={<div />}
       remoteStreams={new Map()}
       selfSurfaceRef={createRef<HTMLDivElement>()}
-      variant="group"
       capsuleShown={capsuleShown}
     />
   );

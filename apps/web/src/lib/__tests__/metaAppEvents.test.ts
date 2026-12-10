@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   trackMetaFocusMilestone,
-  trackMetaInviteShared,
-  trackMetaSocialRoomEntered,
   trackMetaStudySessionEnded,
   trackMetaStudySessionStarted,
   trackMetaTutorialCompleted,
@@ -74,32 +72,6 @@ describe("metaAppEvents", () => {
     ]);
   });
 
-  it("소셜룸 입장은 파라미터 없이 나간다 — 빈 객체를 만들어 넣지 않는다", () => {
-    const bridge = stubBridge();
-
-    trackMetaSocialRoomEntered();
-
-    const [message] = bridge.sent();
-    expect(message).toEqual({
-      type: "meta-app-event",
-      name: "social_room_entered",
-      atMs: expect.any(Number),
-    });
-  });
-
-  it("초대 공유는 방법을 싣고, 실패는 보내지 않는다 — 실패는 전환이 아니다", () => {
-    const bridge = stubBridge();
-
-    trackMetaInviteShared("shared");
-    trackMetaInviteShared("copied");
-    trackMetaInviteShared("failed");
-
-    expect(bridge.sent().map((m) => m.params)).toEqual([
-      { method: "shared" },
-      { method: "copied" },
-    ]);
-  });
-
   it("순공 1분 달성은 표준 이벤트 성취 달성으로 나간다", () => {
     const bridge = stubBridge();
 
@@ -142,8 +114,6 @@ describe("metaAppEvents", () => {
 
     trackMetaStudySessionStarted("single", false);
     trackMetaStudySessionEnded({ roomType: "single", studySec: 1, focusSec: 1 });
-    trackMetaSocialRoomEntered();
-    trackMetaInviteShared("shared");
     trackMetaFocusMilestone();
 
     for (const message of bridge.sent()) {
@@ -159,7 +129,6 @@ describe("metaAppEvents", () => {
     expect(() => {
       trackMetaStudySessionStarted("single", false);
       trackMetaStudySessionEnded({ roomType: "single", studySec: 1, focusSec: 1 });
-      trackMetaSocialRoomEntered();
       trackMetaFocusMilestone();
     }).not.toThrow();
   });

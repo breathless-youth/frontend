@@ -55,19 +55,19 @@ describe("SocialScreen", () => {
     delete mockParams.path;
   });
 
-  it("푸시 path 파라미터로 소셜 탭 안의 초대코드 공유 화면을 연다", async () => {
-    mockParams.path = "/social/code";
+  it("푸시 path 파라미터로 소셜 탭 안의 그룹 홈을 연다", async () => {
+    mockParams.path = "/social/groups/4";
     mockParams.at = "1";
     render(<SocialScreen />);
     expect(await screen.findByTestId("social-webview")).toBeTruthy();
     expect(screen.getByTestId("social-webview").props.source).toEqual({
-      uri: "https://web.test/social/code?subjectStart=1&appVersion=1.4.2&share=1&cameraGate=1&cameraPermissionLater=1&nativeUpdateGate=1&guestAuth=1&videoShare=1&ranking=1&groupRooms=1&alertHaptic=1&restNotify=1&pushPermission=1&accountActions=1&nativeTabBar=1&points=1&reviewLogin=1&lang=ko",
+      uri: "https://web.test/social/groups/4?subjectStart=1&appVersion=1.4.2&share=1&cameraGate=1&cameraPermissionLater=1&nativeUpdateGate=1&guestAuth=1&videoShare=1&ranking=1&groupRooms=1&alertHaptic=1&restNotify=1&pushPermission=1&accountActions=1&nativeTabBar=1&points=1&reviewLogin=1&lang=ko",
     });
   });
 
   it("code와 path가 같이 오면 초대 참여가 이긴다", async () => {
     mockParams.code = "5634";
-    mockParams.path = "/social/code";
+    mockParams.path = "/social/groups/4";
     mockParams.at = "1";
     render(<SocialScreen />);
     expect(await screen.findByTestId("social-webview")).toBeTruthy();

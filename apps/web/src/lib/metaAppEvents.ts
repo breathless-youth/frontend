@@ -66,20 +66,6 @@ export function trackMetaStudySessionEnded(input: {
   });
 }
 
-/** 소셜룸 실제 입장(세션 마운트) — 유예 재입장은 호출부가 거른다. */
-export function trackMetaSocialRoomEntered(): void {
-  postMetaAppEvent("social_room_entered");
-}
-
-/**
- * 초대 공유 — 친구를 데려오는 추천 행동(S9-2). `method`는 OS 공유 시트(`shared`) / 클립보드 복사(`copied`).
- * 실패는 전환이 아니라 보내지 않는다. 그룹 스터디 확산을 광고 목표로 잡을 때의 전환이다.
- */
-export function trackMetaInviteShared(method: "shared" | "copied" | "failed"): void {
-  if (method === "failed") return;
-  postMetaAppEvent("invite_shared", { method });
-}
-
 /** 순공 1분 달성 판정 기준(초). 한 세션의 `focusSec`이 이 값에 닿으면 달성이다. */
 export const META_FOCUS_MILESTONE_SEC = 60;
 

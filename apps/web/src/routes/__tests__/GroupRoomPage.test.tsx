@@ -1139,7 +1139,7 @@ describe("GroupRoomPage 조작 배치", () => {
 
     expect(screen.getByTestId("group-room-focus-badge")).toHaveTextContent("00:00:00");
     expect(screen.getByText("총 00:00:00")).toBeInTheDocument();
-    expect(screen.getByTestId("room-grid")).toHaveAttribute("data-variant", "group");
+    expect(screen.getByTestId("room-grid")).toHaveClass("px-4");
   });
 
   it("닉네임과 그룹 이름이 클릭 분석에 실리지 않게 화면 전체를 가린다", async () => {
