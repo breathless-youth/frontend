@@ -1472,6 +1472,30 @@ export function trackCameraPipShrunk(input: { readonly expandedSec: number }) {
   track("camera_pip_shrunk", { expanded_sec: input.expandedSec });
 }
 
+/**
+ * PC 공부 상태 창 꺼냄 이벤트
+ *
+ * 카메라 창과 공부시간 패널 중 어느 입구로 꺼내는지 보려고 누른 버튼을 싣는다.
+ */
+export function trackSessionPopOutOpened(input: { readonly from: "camera" | "panel" }) {
+  if (!initialized) return;
+  track("session_pop_out_opened", { from: input.from });
+}
+
+/**
+ * 꺼낸 공부 상태 창 닫힘 이벤트
+ *
+ * 창을 얼마나 오래 띄워 두는지 보려고 띄워 둔 초를 싣는다.
+ * 직접 닫은 것과 공부가 끝나 함께 닫힌 것을 나눠 보려고 닫은 쪽을 싣는다.
+ */
+export function trackSessionPopOutClosed(input: {
+  readonly openSec: number;
+  readonly by: "user" | "session_end";
+}) {
+  if (!initialized) return;
+  track("session_pop_out_closed", { open_sec: input.openSec, by: input.by });
+}
+
 /** 싱글룸 공간 종류. 사진 내용과 이름은 보내지 않는다. */
 export type SpaceKind = "simple" | "photo" | "space";
 /** 공간 페이지 최상위 탭 */

@@ -3038,6 +3038,31 @@ describe("작은 카메라 창 이벤트", () => {
   });
 });
 
+describe("PC 공부 상태 창 꺼내기 이벤트", () => {
+  it("초기화 전에는 보내지 않는다", async () => {
+    const m = await loadModule();
+
+    m.trackSessionPopOutOpened({ from: "camera" });
+    m.trackSessionPopOutClosed({ openSec: 42, by: "user" });
+
+    expect(mocks.track).not.toHaveBeenCalled();
+  });
+
+  it("정해진 이름과 스네이크 표기 속성으로 보낸다", async () => {
+    vi.stubEnv("VITE_AMPLITUDE_API_KEY", "test-key");
+    const m = await loadModule();
+    m.initAmplitude();
+
+    m.trackSessionPopOutOpened({ from: "panel" });
+    m.trackSessionPopOutClosed({ openSec: 42, by: "session_end" });
+
+    expect(mocks.track.mock.calls).toEqual([
+      ["session_pop_out_opened", { from: "panel" }],
+      ["session_pop_out_closed", { open_sec: 42, by: "session_end" }],
+    ]);
+  });
+});
+
 describe("세션 더보기·세로 열 이벤트", () => {
   it("초기화 전에는 보내지 않는다", async () => {
     const m = await loadModule();

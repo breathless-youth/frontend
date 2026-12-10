@@ -1,4 +1,4 @@
-import { CircleHelp } from "lucide-react";
+import { CircleHelp, PictureInPicture2 } from "lucide-react";
 import {
   useEffect,
   useEffectEvent,
@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import type { StudySessionResponse } from "@focusmakers/types";
@@ -45,6 +45,8 @@ import {
   trackCameraPipExpanded,
   trackCameraPipShrunk,
   trackSessionNoticeConfirmed,
+  trackSessionPopOutClosed,
+  trackSessionPopOutOpened,
   trackStudySessionExitCancelled,
   trackStudySessionExitRequested,
 } from "@/lib/amplitude";
@@ -67,6 +69,8 @@ import { PcSessionControls } from "./PcSessionControls";
 import { PcSessionEndDialog } from "./PcSessionEndDialog";
 import { PcSessionGuide } from "./PcSessionGuide";
 import { PcTimerPanel } from "./PcTimerPanel";
+import { PcPopOut, POP_OUT_SIZE, popOutClock } from "./popOut/PcPopOut";
+import { usePopOutWindow } from "./popOut/usePopOutWindow";
 import { clearPcSessionMarker, writePcSessionMarker } from "./pcSessionMarker";
 import type { PcSessionRequest } from "./usePcSession";
 
@@ -378,6 +382,30 @@ function PcSessionScreen({
       haptic("light");
     }
   }
+  const popOut = usePopOutWindow({
+    onClosed: (by, openSec) => trackSessionPopOutClosed({ openSec, by }),
+  });
+  async function togglePopOut(from: "camera" | "panel") {
+    if (popOut.popOutWindow !== null) {
+      popOut.close("user");
+      return;
+    }
+    // 버튼을 막아 두지만, 막히기 직전에 들어온 누름도 공부 중이 아니면 창을 열지 않는다.
+    if (!studying) return;
+    if (await popOut.open(POP_OUT_SIZE.mini)) trackSessionPopOutOpened({ from });
+  }
+  // 공부가 끝나 저장·결과로 넘어가면 꺼낸 창도 거둔다. 결과는 원래 탭에 뜬다.
+  // 창을 기다리는 사이 공부가 끝나면 창이 나중에 생기므로 창이 생길 때도 다시 본다.
+  // 닫기는 렌더마다 새로 만들어져 effect 이벤트로 감싸고, 이 두 값이 바뀔 때만 돈다.
+  const popOutWindow = popOut.popOutWindow;
+  const closePopOutOnSessionEnd = useEffectEvent(() => popOut.close("session_end"));
+  useEffect(() => {
+    if (!studying && popOutWindow !== null) closePopOutOnSessionEnd();
+  }, [studying, popOutWindow]);
+  const subjectName =
+    content.subjects.status === "success"
+      ? (content.subjects.value.find((subject) => subject.id === subjectSelection)?.name ?? null)
+      : null;
   /**
    * 타이머 패널 열기
    *
@@ -457,6 +485,18 @@ function PcSessionScreen({
         onActivate={() => setFront("panel")}
         headerActions={
           <>
+            {popOut.supported && (
+              <button
+                type="button"
+                aria-label={t("desktop:session.popOut.toggle")}
+                aria-pressed={popOut.popOutWindow !== null}
+                disabled={!studying}
+                onClick={() => void togglePopOut("panel")}
+                className={`${PANEL_HEADER_ICON_BUTTON_CLASS} disabled:opacity-40 aria-pressed:text-(--state-focus)`}
+              >
+                <PictureInPicture2 aria-hidden="true" className="size-5" />
+              </button>
+            )}
             {cameraOn && cameraHidden && (
               <button
                 ref={showCameraRef}
@@ -539,6 +579,15 @@ function PcSessionScreen({
           layer={cameraExpanded ? 5 : front === "camera" ? 12 : 10}
           hideButtonRef={hideCameraRef}
           countdown={countdownShown ? countdownLeft : null}
+          popOut={
+            popOut.supported
+              ? {
+                  open: popOut.popOutWindow !== null,
+                  disabled: !studying,
+                  onToggle: () => void togglePopOut("camera"),
+                }
+              : undefined
+          }
         />
       )}
       {countdownShown && (
@@ -594,6 +643,19 @@ function PcSessionScreen({
           </Button>
         </PcSessionEndDialog>
       )}
+      {popOut.popOutWindow !== null &&
+        createPortal(
+          <PcPopOut
+            state={sessionState}
+            {...popOutClock({ cameraOn, state: sessionState, focusSec, studySec })}
+            subjectName={subjectName}
+            onTogglePause={togglePause}
+            onExpandedChange={(expanded) =>
+              popOut.resize(expanded ? POP_OUT_SIZE.expanded : POP_OUT_SIZE.mini)
+            }
+          />,
+          popOut.popOutWindow.document.body,
+        )}
     </>
   );
 }

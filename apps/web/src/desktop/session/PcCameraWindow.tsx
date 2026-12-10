@@ -1,4 +1,4 @@
-import { EyeOff, Maximize, Minimize } from "lucide-react";
+import { EyeOff, Maximize, Minimize, PictureInPicture2 } from "lucide-react";
 import type { Ref, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -37,6 +37,13 @@ export interface PcCameraWindowProps {
   hideButtonRef?: Ref<HTMLButtonElement>;
   /** 공부 시작까지 남은 초. 세는 동안만 넘긴다. */
   countdown?: number | null;
+  /**
+   * 공부 상태 창 꺼내기 토글
+   *
+   * 문서 PiP를 지원하지 않는 브라우저에서는 버튼을 그리지 않도록 넘기지 않는다.
+   * 공부 중이 아닐 때는 창에 보일 공부 상태가 없어서 막는다.
+   */
+  popOut?: { open: boolean; disabled: boolean; onToggle: () => void };
 }
 
 /**
@@ -62,6 +69,7 @@ export function PcCameraWindow({
   layer,
   hideButtonRef,
   countdown = null,
+  popOut,
 }: PcCameraWindowProps) {
   const { t } = useTranslation("desktop");
   const { ref, right, top, handleProps } = useStudyPanel({
@@ -109,6 +117,21 @@ export function PcCameraWindow({
         </div>
       )}
       <div className="absolute top-2 right-2 flex gap-1">
+        {popOut !== undefined && (
+          <button
+            type="button"
+            aria-label={t("session.popOut.toggle")}
+            aria-pressed={popOut.open}
+            disabled={popOut.disabled}
+            onClick={popOut.onToggle}
+            className={cn(
+              CAMERA_BUTTON,
+              "disabled:opacity-40 aria-pressed:bg-white aria-pressed:text-black",
+            )}
+          >
+            <PictureInPicture2 aria-hidden="true" className="size-3.5" />
+          </button>
+        )}
         <button
           ref={hideButtonRef}
           type="button"
