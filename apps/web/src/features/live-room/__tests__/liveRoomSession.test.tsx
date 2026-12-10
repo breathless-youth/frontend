@@ -14,10 +14,18 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { sessionStateColors } from "@focusmakers/design-tokens";
-import type { RoomMember, StudySessionListResponse, SubjectResponse } from "@focusmakers/types";
+import type {
+  GroupHomeResponse,
+  GroupRoomJoinResponse,
+  RoomMember,
+  StudySessionListResponse,
+  SubjectResponse,
+} from "@focusmakers/types";
 
+import type { MicAcquireResult } from "@/features/live-room/audio/microphone";
+import type { RemoteAudioPlayer } from "@/features/live-room/audio/remoteAudio";
 import { createMockRoomChannel } from "@/features/live-room/mockRoomChannel";
-import { EMPTY_STATS, plannerDateKeyOf, plannerDayWindow } from "@/features/planner/plannerDay";
+import { EMPTY_STATS } from "@/features/planner/plannerDay";
 import { queryClient } from "@/lib/queryClient";
 import type { MockRoomScenario } from "@/features/live-room/mockRoomChannel";
 import { createMockCameraAdapter } from "@/features/study-session/adapters/cameraAdapter";
@@ -26,14 +34,12 @@ import { submitStudySession } from "@/features/study-session/submitStudySession"
 import { useActiveSessionRestore } from "@/features/study-session/useActiveSessionRestore";
 import { ApiError } from "@/lib/api";
 import { consumeSocialRoomNotice } from "@/features/social-room/socialRoomNotice";
-import type * as ShareInviteModule from "@/features/social-room/shareInvite";
 import { getProfile } from "@/lib/profileApi";
 import { showCtaToast } from "@/lib/toast";
 import type * as ToastModule from "@/lib/toast";
 import { NATIVE_MESSAGE_ENTRY } from "@/lib/bridge";
 import type * as AmplitudeModule from "@/lib/amplitude";
-import type * as MetaAppEventsModule from "@/lib/metaAppEvents";
-import { renewLiveRoomSeat, leaveRoom } from "@/lib/roomApi";
+import { getGroupHome, joinGroupRoom, leaveGroupRoom } from "@/lib/groupRoomApi";
 import { AUTO_HIDE_MS } from "@/features/live-room/useAutoHideControls";
 import type { FaceMaskedStream } from "@/features/live-room/faceMaskedStream";
 import type * as AmbientPlayerModule from "@/features/ambient-sound/ambientPlayer";
@@ -54,17 +60,14 @@ import { __resetAppPointsGatewayForTests } from "@/features/points/gateway/appPo
 import { getDecorations } from "@/lib/pointsApi";
 import { __resetPointsForTests } from "@/lib/pointsCapability";
 import { pointsKeys } from "@/lib/pointsQueries";
-import { LiveRoomPage } from "../LiveRoomPage";
+import { GroupRoomPage } from "@/routes/GroupRoomPage";
 
 /** 복원 게이트는 자기 테스트가 따로 있다 — 여기서는 통과시킨다. */
 vi.mock("@/features/study-session/useActiveSessionRestore", () => ({
   useActiveSessionRestore: vi.fn(() => ({ settled: true, restored: null })),
 }));
 
-vi.mock("@/lib/roomApi", () => ({
-  renewLiveRoomSeat: vi.fn(),
-  leaveRoom: vi.fn(),
-}));
+vi.mock("@/lib/groupRoomApi");
 
 vi.mock("@/lib/profileApi", () => ({
   getProfile: vi.fn(async () => ({
@@ -95,15 +98,6 @@ vi.mock("@/features/live-room/faceMaskedStream", () => ({
   createFaceMaskedStream: () => faceMaskCompositor.current,
 }));
 
-const share = vi.hoisted(() => ({
-  shareInvite: vi.fn(),
-  trackInviteShared: vi.fn(),
-  trackMetaInviteShared: vi.fn(),
-}));
-vi.mock("@/features/social-room/shareInvite", async (importOriginal) => ({
-  ...(await importOriginal<typeof ShareInviteModule>()),
-  shareInvite: share.shareInvite,
-}));
 const trackStudySessionEnded = vi.hoisted(() => vi.fn());
 const trackAmbientSoundChanged = vi.hoisted(() => vi.fn());
 const trackSocialRoomCameraToggled = vi.hoisted(() => vi.fn());
@@ -115,7 +109,6 @@ const subjectTracking = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/amplitude", async (importOriginal) => ({
   ...(await importOriginal<typeof AmplitudeModule>()),
-  trackInviteShared: share.trackInviteShared,
   trackStudySessionEnded,
   trackAmbientSoundChanged,
   trackSocialRoomCameraToggled,
@@ -141,10 +134,6 @@ vi.mock("@/lib/toast", async (importOriginal) => {
   const actual = await importOriginal<typeof ToastModule>();
   return { ...actual, showCtaToast: vi.fn(actual.showCtaToast) };
 });
-vi.mock("@/lib/metaAppEvents", async (importOriginal) => ({
-  ...(await importOriginal<typeof MetaAppEventsModule>()),
-  trackMetaInviteShared: share.trackMetaInviteShared,
-}));
 
 // jsdom에는 Web Audio가 없어 명령만 기록하는 플레이어로 바꾼다.
 // 세션마다 하나씩 만들어진다.
@@ -173,17 +162,57 @@ function SocialResultProbe() {
   );
 }
 
-const mockedRenewSeat = vi.mocked(renewLiveRoomSeat);
-const mockedLeaveRoom = vi.mocked(leaveRoom);
+const mockedJoin = vi.mocked(joinGroupRoom);
+const mockedLeave = vi.mocked(leaveGroupRoom);
 const mockedRestore = vi.mocked(useActiveSessionRestore);
 
-const joinResponse = {
+const joinResponse: GroupRoomJoinResponse = {
   roomId: 42,
   graceRejoin: false,
   cameraOn: null,
+  micOn: null,
+  onBreak: null,
   iceServers: [],
   iceTtlSeconds: 7200,
 };
+
+function groupHome(): GroupHomeResponse {
+  return {
+    groupId: 10,
+    name: "새벽 5시 기상 공시반",
+    joinPolicy: "APPROVAL",
+    visibility: "PUBLIC",
+    category: "CSAT",
+    description: null,
+    memberCount: 3,
+    myRole: "MEMBER",
+    notifyEnabled: false,
+    newApplicationCount: null,
+    studyingCount: 0,
+    members: [],
+    translation: null,
+  };
+}
+
+/** 소리 재생기는 jsdom에 Web Audio가 없어 명령만 받는 가짜로 바꾼다. */
+function fakePlayer() {
+  return {
+    attach: vi.fn(),
+    detach: vi.fn(),
+    setVolume: vi.fn(),
+    setMuted: vi.fn(),
+    setAllMuted: vi.fn(),
+    level: vi.fn<(userId: number) => number>().mockReturnValue(0),
+    setLocalMeter: vi.fn(),
+    localLevel: vi.fn<() => number>().mockReturnValue(0),
+    needsResume: vi.fn(() => false),
+    setMicOnUsers: vi.fn(),
+    resume: vi.fn(async () => undefined),
+    interrupted: vi.fn(() => false),
+    onInterruptionEnd: vi.fn((_listener: () => void) => () => undefined),
+    close: vi.fn(),
+  } satisfies RemoteAudioPlayer;
+}
 
 function member(userId: number, overrides: Partial<RoomMember> = {}): RoomMember {
   return {
@@ -243,7 +272,7 @@ function createFakePc() {
 type FakePc = ReturnType<typeof createFakePc>;
 
 function renderRoom({
-  state = { inviteCode: "0712" },
+  state = { roomId: 42, graceRejoin: false, iceServers: [] },
   search = "?userId=7",
   scenario = { snapshot: [] },
   camera = createMockCameraAdapter(),
@@ -259,15 +288,16 @@ function renderRoom({
   const pcs: FakePc[] = [];
   const pcConfigs: RTCConfiguration[] = [];
   let onSnapshotUnrecovered: (() => void) | undefined;
+  const acquire = vi.fn(async (): Promise<MicAcquireResult> => ({ kind: "denied" }));
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[{ pathname: "/social/room/42", search, state }]}>
+      <MemoryRouter initialEntries={[{ pathname: "/social/groups/10/room", search, state }]}>
         <Routes>
           <Route
-            path="/social/room/:roomId"
+            path="/social/groups/:groupId/room"
             element={
-              <LiveRoomPage
+              <GroupRoomPage
                 createChannel={(options) => {
                   onSnapshotUnrecovered = options.onSnapshotUnrecovered;
                   return channel;
@@ -279,11 +309,13 @@ function renderRoom({
                   pcs.push(pc);
                   return pc as unknown as RTCPeerConnection;
                 }}
+                audioDeps={{ acquire, createPlayer: () => fakePlayer() }}
               />
             }
           />
-          <Route path="/social" element={<div data-testid="social-home-stub" />} />
-          <Route path="/social/room/:roomId/result" element={<SocialResultProbe />} />
+          <Route path="/social" element={<div data-testid="group-tab-stub" />} />
+          <Route path="/social/groups/:groupId" element={<div data-testid="group-home-stub" />} />
+          <Route path="/social/groups/:groupId/room/result" element={<SocialResultProbe />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -343,12 +375,6 @@ function tapSurface() {
   fireEvent.pointerUp(surface, { clientX: 10, clientY: 10 });
 }
 
-/** 더보기 메뉴를 열어 항목을 고른다. 카메라 전환·초대코드 공유는 바가 아니라 이 메뉴에 있다. */
-async function chooseMoreMenuItem(name: string) {
-  await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-  await userEvent.click(screen.getByRole("menuitem", { name }));
-}
-
 /** 세션 중 카메라 켜기 — 입장이 항상 꺼짐이라, 켜기는 확인 모달을 거치는 이 경로뿐이다. */
 async function turnCameraOn() {
   await userEvent.click(await screen.findByRole("button", { name: "카메라 켜기" }));
@@ -365,7 +391,7 @@ async function turnCameraOn() {
  * 바 버튼의 웹 원본이 접근성 트리에서 빠져서 이름 대신 바가 그려지기를 기다린다.
  */
 async function enterAppRoom(controls = "segment,switch,button,button-style") {
-  const postMessage = enterGlassChrome("/social/room/42", controls);
+  const postMessage = enterGlassChrome("/social/groups/10/room", controls);
   measureControlsNow();
   renderRoom();
   // 브리지를 stub한 상태라 입장 전 권한 게이트가 응답을 기다린다.
@@ -377,12 +403,12 @@ async function enterAppRoom(controls = "segment,switch,button,button-style") {
 }
 
 beforeEach(() => {
-  // 일반 입장이 마운트 시 join을 재호출하므로 기본 응답을 렌더 전에 깔아 둔다.
+  // 일반 입장이 마운트 시 자리를 다시 잡으므로 기본 응답을 렌더 전에 깔아 둔다.
   // 실패·지연을 검증하는 테스트는 renderRoom 전에 이 mock을 덮어쓴다.
-  mockedRenewSeat.mockResolvedValue(joinResponse);
-  // 종료 이동 경로가 leaveRoom의 Promise를 전제한다 — 파일 전역으로 깔아 테스트가
-  // 실행 순서(다른 테스트의 mockResolvedValue 잔류)에 기대지 않게 한다.
-  mockedLeaveRoom.mockResolvedValue(undefined);
+  mockedJoin.mockResolvedValue(joinResponse);
+  // 종료 이동 경로가 나가기의 Promise를 전제해서 파일 전역으로 깔아 실행 순서에 기대지 않게 한다.
+  mockedLeave.mockResolvedValue(undefined);
+  vi.mocked(getGroupHome).mockResolvedValue(groupHome());
   listSubjects.mockResolvedValue([]);
   listStudySessionStats.mockResolvedValue(EMPTY_STATS);
   // 일간 조회는 싱글턴 캐시를 거치므로 앞 테스트의 응답이 남지 않게 비운다.
@@ -395,7 +421,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("LiveRoomPage — 결과 화면 마스코트 미리 받기", () => {
+describe("공용 공부방 본체 — 결과 화면 마스코트 미리 받기", () => {
   it("포인트를 쓰는 회원은 들어오면 결과 화면과 같은 캐시에 내 모습을 받아 두고 나가기를 누르면 다시 받는다", async () => {
     window.history.replaceState(null, "", "/?points=1");
     __resetPointsForTests();
@@ -447,13 +473,7 @@ describe("LiveRoomPage — 결과 화면 마스코트 미리 받기", () => {
   });
 });
 
-describe("LiveRoomPage — 입장", () => {
-  it("router state 없이 열리면 소셜 홈으로 돌려보낸다", () => {
-    renderRoom({ state: null });
-
-    expect(screen.getByTestId("social-home-stub")).toBeInTheDocument();
-  });
-
+describe("공용 공부방 본체 — 입장", () => {
   it("진입하면 확인 모달 없이 일시정지(카메라 끔) 상태로 즉시 입장한다", async () => {
     renderRoom();
 
@@ -470,7 +490,7 @@ describe("LiveRoomPage — 입장", () => {
 
     await enterRoom();
 
-    expect(mockedRenewSeat).toHaveBeenCalledWith("0712");
+    expect(mockedJoin).toHaveBeenCalledWith(10);
     expect(channel.status).toBe("open");
   });
 
@@ -515,17 +535,17 @@ describe("LiveRoomPage — 입장", () => {
   });
 
   it("유예 재입장은 join 재호출 없이 입장한다", async () => {
-    renderRoom({ state: { inviteCode: "0712", graceRejoin: true } });
+    renderRoom({ state: { roomId: 42, graceRejoin: true, iceServers: [] } });
 
     await enterRoom();
 
     expect(screen.getByRole("button", { name: "카메라 켜기" })).toBeInTheDocument();
-    expect(mockedRenewSeat).not.toHaveBeenCalled();
+    expect(mockedJoin).not.toHaveBeenCalled();
   });
 
   it("유예 재입장도 카메라 꺼짐(일시정지)으로 시작한다 — 나가기가 곧 일시정지다", async () => {
     const { channel } = renderRoom({
-      state: { inviteCode: "0712", graceRejoin: true },
+      state: { roomId: 42, graceRejoin: true, iceServers: [] },
     });
 
     await enterRoom();
@@ -535,14 +555,14 @@ describe("LiveRoomPage — 입장", () => {
       expect(channel.published).toContainEqual({ cameraOn: false });
     });
     expect(channel.published).not.toContainEqual({ cameraOn: true });
-    expect(mockedRenewSeat).not.toHaveBeenCalled();
+    expect(mockedJoin).not.toHaveBeenCalled();
   });
 
   it("join 재호출이 끝나기 전에는 세션(측정)이 마운트되지 않는다", async () => {
-    mockedRenewSeat.mockReturnValue(new Promise(() => undefined));
+    mockedJoin.mockReturnValue(new Promise(() => undefined));
     renderRoom();
 
-    await waitFor(() => expect(mockedRenewSeat).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockedJoin).toHaveBeenCalledTimes(1));
 
     expect(screen.getByTestId("live-room-page")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "나가기" })).not.toBeInTheDocument();
@@ -558,70 +578,35 @@ describe("LiveRoomPage — 입장", () => {
   });
 
   it("재-join이 실패하면 인라인 오류를 보여주고 다시 시도는 join부터 재시작한다", async () => {
-    mockedRenewSeat.mockRejectedValue(new ApiError("정원 초과", 409, "CONFLICT"));
-    renderRoom();
-
-    expect(await screen.findByText("방이 가득 찼어요")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "나가기" })).not.toBeInTheDocument();
-
-    mockedRenewSeat.mockResolvedValue(joinResponse);
-    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
-
-    await enterRoom();
-    expect(mockedRenewSeat).toHaveBeenCalledTimes(2);
-  });
-
-  it("재-join 실패 화면의 [소셜 홈으로]는 소셜 홈으로 돌려보낸다", async () => {
-    mockedRenewSeat.mockRejectedValue(new ApiError("정원 초과", 409, "CONFLICT"));
-    renderRoom();
-    await screen.findByText("방이 가득 찼어요");
-
-    await userEvent.click(screen.getByRole("button", { name: "소셜 홈으로" }));
-
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
-  });
-
-  it("state 없이 ?code가 있으면 그 코드로 입장한다 — 렌더러 사망 후 복원된 문서(BY-436)", async () => {
-    mockedRenewSeat.mockResolvedValue(joinResponse);
-    renderRoom({ state: null, search: "?userId=7&code=0712" });
-
-    await enterRoom();
-
-    expect(mockedRenewSeat).toHaveBeenCalledWith("0712");
-    expect(screen.queryByTestId("social-home-stub")).not.toBeInTheDocument();
-  });
-
-  it("state도 완전한 ?code도 없으면 소셜 홈으로 돌려보낸다", () => {
-    renderRoom({ state: null, search: "?userId=7&code=07" });
-
-    expect(screen.getByTestId("social-home-stub")).toBeInTheDocument();
-    expect(mockedRenewSeat).not.toHaveBeenCalled();
-  });
-
-  it("방이 사라졌으면(ROOM_CLOSED) 화면에 붙잡지 않고 소셜 홈으로 내보낸다", async () => {
-    // 백그라운드 복귀로 웹뷰가 리로드되며 재-join하는데 그 사이 전원이 나가 방이 소멸한 경우.
-    // 종전에는 코드 재확인 문구와 [다시 시도]만 남아 아무것도 할 수 없었다(BY-436).
-    mockedRenewSeat.mockRejectedValue(new ApiError("소멸된 방", 404, "ROOM_CLOSED"));
-    renderRoom();
-
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
-    expect(consumeSocialRoomNotice()).toEqual({ kind: "failure", message: "방이 만료되었어요" });
-  });
-
-  it("소멸 10분이 지나 INVITE_CODE_NOT_FOUND로 바뀌어도 같은 안내로 내보낸다", async () => {
-    mockedRenewSeat.mockRejectedValue(new ApiError("없는 코드", 404, "INVITE_CODE_NOT_FOUND"));
-    renderRoom();
-
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
-    expect(consumeSocialRoomNotice()).toEqual({ kind: "failure", message: "방이 만료되었어요" });
-  });
-
-  it("5xx는 내보내지 않는다 — 방이 살아 있는데 쫓아내면 측정이 날아간다", async () => {
-    mockedRenewSeat.mockRejectedValue(new ApiError("서버 오류", 500, "INTERNAL_ERROR"));
+    mockedJoin.mockRejectedValue(new ApiError("서버 오류", 500, "INTERNAL_ERROR"));
     renderRoom();
 
     expect(await screen.findByText("잠시 후 다시 시도해 주세요")).toBeInTheDocument();
-    expect(screen.queryByTestId("social-home-stub")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "나가기" })).not.toBeInTheDocument();
+
+    mockedJoin.mockResolvedValue(joinResponse);
+    await userEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+
+    await enterRoom();
+    expect(mockedJoin).toHaveBeenCalledTimes(2);
+  });
+
+  it("재-join 실패 화면의 [그룹 홈으로]는 그룹 홈으로 돌려보낸다", async () => {
+    mockedJoin.mockRejectedValue(new ApiError("서버 오류", 500, "INTERNAL_ERROR"));
+    renderRoom();
+    await screen.findByText("잠시 후 다시 시도해 주세요");
+
+    await userEvent.click(screen.getByRole("button", { name: "그룹 홈으로" }));
+
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
+  });
+
+  it("5xx는 내보내지 않는다 — 방이 살아 있는데 쫓아내면 측정이 날아간다", async () => {
+    mockedJoin.mockRejectedValue(new ApiError("서버 오류", 500, "INTERNAL_ERROR"));
+    renderRoom();
+
+    expect(await screen.findByText("잠시 후 다시 시도해 주세요")).toBeInTheDocument();
+    expect(screen.queryByTestId("group-home-stub")).not.toBeInTheDocument();
   });
 
   it("카메라 획득에 실패해도 꺼짐만 발행된다 — 거짓 켜짐 금지", async () => {
@@ -659,7 +644,7 @@ describe("LiveRoomPage — 입장", () => {
   });
 });
 
-describe("LiveRoomPage — 그리드·타일", () => {
+describe("공용 공부방 본체 — 그리드·타일", () => {
   it("혼자여도 타일 한 장으로 그리고, 켜면 내 비디오는 amp-block과 sentry-block으로 가려진다", async () => {
     renderRoom();
 
@@ -758,7 +743,7 @@ describe("LiveRoomPage — 그리드·타일", () => {
 
     expect(await screen.findByTestId("room-my-video")).toHaveClass("scale-x-[-1]");
 
-    await chooseMoreMenuItem("카메라 전환");
+    await userEvent.click(screen.getByRole("button", { name: "카메라 전환" }));
 
     await waitFor(() => {
       expect(screen.getByTestId("room-my-video")).not.toHaveClass("scale-x-[-1]");
@@ -1002,7 +987,7 @@ describe("LiveRoomPage — 그리드·타일", () => {
   });
 });
 
-describe("LiveRoomPage — P2P 연동", () => {
+describe("공용 공부방 본체 — P2P 연동", () => {
   it("SNAPSHOT 멤버에게 OFFER 시그널이 발행된다", async () => {
     const { channel } = renderRoom({ scenario: { snapshot: [member(8)] } });
 
@@ -1029,7 +1014,7 @@ describe("LiveRoomPage — P2P 연동", () => {
   });
 
   it("마운트 재-join 응답의 iceServers가 P2P 설정에 쓰인다", async () => {
-    mockedRenewSeat.mockResolvedValue({
+    mockedJoin.mockResolvedValue({
       ...joinResponse,
       iceServers: [{ urls: ["stun:from-rejoin"] }],
     });
@@ -1044,7 +1029,7 @@ describe("LiveRoomPage — P2P 연동", () => {
   it("유예 재입장은 router state의 iceServers를 그대로 쓴다", async () => {
     const { pcConfigs } = renderRoom({
       state: {
-        inviteCode: "0712",
+        roomId: 42,
         graceRejoin: true,
         cameraOn: true,
         iceServers: [{ urls: ["stun:from-state"] }],
@@ -1056,7 +1041,7 @@ describe("LiveRoomPage — P2P 연동", () => {
 
     await waitFor(() => expect(pcConfigs).toHaveLength(1));
     expect(pcConfigs[0]?.iceServers).toEqual([{ urls: ["stun:from-state"] }]);
-    expect(mockedRenewSeat).not.toHaveBeenCalled();
+    expect(mockedJoin).not.toHaveBeenCalled();
   });
 
   it("수신 스트림이 아직 없는 상대 타일은 아바타로 남는다", async () => {
@@ -1105,7 +1090,7 @@ describe("LiveRoomPage — P2P 연동", () => {
   });
 });
 
-describe("LiveRoomPage — 카메라 토글·나가기", () => {
+describe("공용 공부방 본체 — 카메라 토글·나가기", () => {
   it("카메라 켜기는 확인 모달을 거쳐 재개되고, 끄기는 다시 측정 일시정지가 된다", async () => {
     const { channel } = renderRoom();
     await enterRoom();
@@ -1134,7 +1119,7 @@ describe("LiveRoomPage — 카메라 토글·나가기", () => {
     const bridgeSent = () =>
       postMessage.mock.calls.map(([raw]) => JSON.parse(raw as string) as Record<string, unknown>);
     vi.mocked(submitStudySession).mockResolvedValue([]);
-    mockedLeaveRoom.mockResolvedValue(undefined);
+    mockedLeave.mockResolvedValue(undefined);
     renderRoom();
 
     // 브리지를 stub한 상태라 입장 전 권한 게이트가 응답을 기다린다 — 허용으로 답해 준다.
@@ -1149,7 +1134,7 @@ describe("LiveRoomPage — 카메라 토글·나가기", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "나가기" }));
     await userEvent.click(screen.getByRole("button", { name: "공부 종료" }));
-    await screen.findByTestId("social-home-stub");
+    await screen.findByTestId("group-home-stub");
 
     expect(bridgeSent()).toContainEqual(
       expect.objectContaining({ type: "set-back-gesture", enabled: true }),
@@ -1159,9 +1144,9 @@ describe("LiveRoomPage — 카메라 토글·나가기", () => {
     );
   });
 
-  it("나가기는 종료 확인 후 제출하고 leave를 부른 뒤 소셜 홈으로 복귀한다", async () => {
+  it("나가기는 종료 확인 후 제출하고 leave를 부른 뒤 그룹 홈으로 복귀한다", async () => {
     vi.mocked(submitStudySession).mockResolvedValue([]);
-    mockedLeaveRoom.mockResolvedValue(undefined);
+    mockedLeave.mockResolvedValue(undefined);
     renderRoom();
     await enterRoom();
 
@@ -1169,25 +1154,9 @@ describe("LiveRoomPage — 카메라 토글·나가기", () => {
     await userEvent.click(screen.getByRole("button", { name: "공부 종료" }));
 
     await waitFor(() => {
-      expect(mockedLeaveRoom).toHaveBeenCalledWith(42);
+      expect(mockedLeave).toHaveBeenCalledWith(10);
     });
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
-  });
-
-  it("초대코드 방 퇴장에는 공개 여부 없이 함께한 시간을 싣는다", async () => {
-    vi.mocked(submitStudySession).mockResolvedValue([]);
-    mockedLeaveRoom.mockResolvedValue(undefined);
-    trackSocialRoomExited.mockClear();
-    renderRoom();
-    await enterRoom();
-
-    await userEvent.click(screen.getByRole("button", { name: "나가기" }));
-    await userEvent.click(screen.getByRole("button", { name: "공부 종료" }));
-
-    await waitFor(() => expect(trackSocialRoomExited).toHaveBeenCalledOnce());
-    const input = trackSocialRoomExited.mock.calls[0]![0] as Record<string, unknown>;
-    expect(input).toMatchObject({ exitReason: "session_end", togetherSec: 0 });
-    expect(input.visibility).toBeUndefined();
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
   });
 
   it("수동 종료 + 순공 1분 이상이면 결과 화면으로 이동하고 leave를 부른다", async () => {
@@ -1216,7 +1185,7 @@ describe("LiveRoomPage — 카메라 토글·나가기", () => {
         events: [],
       },
     ]);
-    mockedLeaveRoom.mockResolvedValue(undefined);
+    mockedLeave.mockResolvedValue(undefined);
     try {
       renderRoom();
       await enterRoom();
@@ -1225,11 +1194,11 @@ describe("LiveRoomPage — 카메라 토글·나가기", () => {
       await userEvent.click(screen.getByRole("button", { name: "공부 종료" }));
 
       await waitFor(() => {
-        expect(mockedLeaveRoom).toHaveBeenCalledWith(42);
+        expect(mockedLeave).toHaveBeenCalledWith(10);
       });
       expect(await screen.findByTestId("social-result-stub")).toBeInTheDocument();
-      // 초대코드 방은 결과 화면으로 가는 수동 종료에 퇴장 계측을 보내지 않는 지금 분석을 유지한다.
-      expect(trackSocialRoomExited).not.toHaveBeenCalled();
+      // 그룹 공부방은 결과 화면으로 가는 수동 종료도 공부방을 나온 것이라 퇴장으로 센다.
+      expect(trackSocialRoomExited).toHaveBeenCalledOnce();
     } finally {
       // clearAllMocks는 호출 기록만 지우고 구현은 남긴다 — 다음 테스트로 새지 않게 되돌린다.
       mockedRestore.mockReturnValue({ settled: true, restored: null });
@@ -1249,25 +1218,19 @@ describe("LiveRoomPage — 카메라 토글·나가기", () => {
     expect(screen.getByRole("button", { name: "카메라 켜기" })).toBeDisabled();
   });
 
-  it("제출 중에는 카메라가 켜져 있어도 더보기의 카메라 전환이 잠기고 초대코드 공유는 열려 있다", async () => {
+  it("제출 중에는 카메라가 켜져 있어도 카메라 전환이 잠긴다", async () => {
     vi.mocked(submitStudySession).mockReturnValue(new Promise(() => undefined));
     renderRoom();
     await enterRoom();
     // 꺼짐 상태는 그 자체로 전환을 막아서, 켜 둬야 제출 잠금만 따로 검증된다.
     await turnCameraOn();
+    expect(screen.getByRole("button", { name: "카메라 전환" })).toBeEnabled();
 
     await userEvent.click(screen.getByRole("button", { name: "나가기" }));
     await userEvent.click(screen.getByRole("button", { name: "공부 종료" }));
     expect(await screen.findByText("저장 중...")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-    expect(screen.getByRole("menuitem", { name: "카메라 전환" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    expect(screen.getByRole("menuitem", { name: "초대코드 공유" })).not.toHaveAttribute(
-      "aria-disabled",
-    );
+    expect(screen.getByRole("button", { name: "카메라 전환" })).toBeDisabled();
   });
 
   it("제출이 실패하면 룸에 남아 다시 제출을 노출하고 leave를 부르지 않는다", async () => {
@@ -1279,30 +1242,30 @@ describe("LiveRoomPage — 카메라 토글·나가기", () => {
     await userEvent.click(screen.getByRole("button", { name: "공부 종료" }));
 
     expect(await screen.findByRole("button", { name: "다시 제출" })).toBeInTheDocument();
-    expect(mockedLeaveRoom).not.toHaveBeenCalled();
+    expect(mockedLeave).not.toHaveBeenCalled();
   });
 });
 
-describe("LiveRoomPage — ROOM_UNAVAILABLE (BY-668)", () => {
+describe("공용 공부방 본체 — ROOM_UNAVAILABLE (BY-668)", () => {
   it("ROOM_UNAVAILABLE을 받으면 join을 재호출한다", async () => {
     const { channel } = renderRoom({ scenario: { snapshot: [member(8)] } });
     await enterRoom();
-    mockedRenewSeat.mockClear();
+    mockedJoin.mockClear();
 
     act(() => channel.emitServerMessage({ type: "ROOM_UNAVAILABLE", roomId: 42 }));
 
-    await waitFor(() => expect(mockedRenewSeat).toHaveBeenCalledWith("0712"));
+    await waitFor(() => expect(mockedJoin).toHaveBeenCalledWith(10));
   });
 
-  it("재-join이 실패하면 공부를 마치고 안내와 함께 소셜 홈으로 보낸다", async () => {
+  it("재-join이 실패하면 공부를 마치고 안내와 함께 그룹 홈으로 보낸다", async () => {
     vi.mocked(submitStudySession).mockResolvedValue([]);
     const { channel } = renderRoom({ scenario: { snapshot: [member(8)] } });
     await enterRoom();
-    mockedRenewSeat.mockRejectedValue(new ApiError("자리 회수", 409, "CONFLICT"));
+    mockedJoin.mockRejectedValue(new ApiError("자리 회수", 409, "CONFLICT"));
 
     act(() => channel.emitServerMessage({ type: "ROOM_UNAVAILABLE", roomId: 42 }));
 
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
     const notice = consumeSocialRoomNotice();
     expect(notice?.kind).toBe("grace-end");
     expect(notice?.message).toContain("방");
@@ -1311,26 +1274,26 @@ describe("LiveRoomPage — ROOM_UNAVAILABLE (BY-668)", () => {
   it("다른 방의 ROOM_UNAVAILABLE은 무시한다", async () => {
     const { channel } = renderRoom({ scenario: { snapshot: [member(8)] } });
     await enterRoom();
-    mockedRenewSeat.mockClear();
+    mockedJoin.mockClear();
 
     act(() => channel.emitServerMessage({ type: "ROOM_UNAVAILABLE", roomId: 99 }));
     await act(async () => {});
 
-    expect(mockedRenewSeat).not.toHaveBeenCalled();
+    expect(mockedJoin).not.toHaveBeenCalled();
   });
 
   it("SNAPSHOT 미도착 escalation(onSnapshotUnrecovered)도 join을 재호출한다", async () => {
     const { getOnSnapshotUnrecovered } = renderRoom({ scenario: { snapshot: [member(8)] } });
     await enterRoom();
-    mockedRenewSeat.mockClear();
+    mockedJoin.mockClear();
 
     act(() => getOnSnapshotUnrecovered()?.());
 
-    await waitFor(() => expect(mockedRenewSeat).toHaveBeenCalledWith("0712"));
+    await waitFor(() => expect(mockedJoin).toHaveBeenCalledWith(10));
   });
 });
 
-describe("LiveRoomPage — 컨트롤 바 시안 B (BY-427)", () => {
+describe("공용 공부방 본체 — 컨트롤 바 시안 B (BY-427)", () => {
   it("카메라 꺼짐 버튼은 반투명 레드 필 + 레드 사선 아이콘, 켜짐은 현행 유지 (BY-435 시안 A)", async () => {
     renderRoom();
     await enterRoom();
@@ -1466,15 +1429,14 @@ describe("LiveRoomPage — 컨트롤 바 시안 B (BY-427)", () => {
     expect(tile.className).toBe(shown);
   });
 
-  it("4명 타일은 6명과 같은 47% 폭이다 — 홀수 인원의 마지막 타일은 justify-center가 가운데 놓는다", async () => {
+  it("4명 타일은 두 열이 폭에 꼭 맞는 크기다 — 홀수 인원의 마지막 타일은 justify-center가 가운데 놓는다", async () => {
     renderRoom({ scenario: { snapshot: [member(8), member(9), member(10)] } });
     await enterRoom();
 
     expect(screen.getByTestId("room-grid-rows")).toHaveClass("justify-center");
     const tile = screen.getAllByTestId("room-tile")[0] as HTMLElement;
-    // 정사각(2026-08-26 디스코드 참조 확정 — 종전 2:3 세로형 대체).
     expect(tile).toHaveClass("aspect-square");
-    expect(tile).toHaveClass("size-[calc((100dvw-8px)*0.47-2px)]");
+    expect(tile).toHaveClass("size-[calc((100dvw-36px)/2)]");
   });
 
   it("진단 로그는 기본 접힘이고 우상단 토글로 펼쳤다 접을 수 있다 (DEV 전용, BY-435)", async () => {
@@ -1524,19 +1486,17 @@ describe("LiveRoomPage — 컨트롤 바 시안 B (BY-427)", () => {
     expect(tile).not.toHaveClass("aspect-4/5");
   });
 
-  it("5~6명 타일 폭은 바 표시와 무관하게 47% 고정 — 바 토글로 작아지지 않는다", async () => {
-    // 2026-08-26 피드백: 바가 올라올 때 타일이 줄어드는 게 어색하다 — 47%는 SE에서
-    // 바 표시 중에도 정사각 3행이 수납되는 상한이다(50%면 넘쳐 스크롤).
+  it("5~6명 타일 폭은 바 표시와 무관하게 고정이다 — 바 토글로 작아지지 않는다", async () => {
     renderRoom({
       scenario: { snapshot: [member(8), member(9), member(10), member(11), member(12)] },
     });
     await enterRoom();
 
     const tile = screen.getAllByTestId("room-tile")[0] as HTMLElement;
-    expect(tile.className).toContain("size-[min(calc((100dvw-8px)*0.47-2px),");
+    expect(tile.className).toContain("size-[min(calc((100dvw-36px)/2),");
 
     tapSurface();
-    expect(tile.className).toContain("size-[min(calc((100dvw-8px)*0.47-2px),");
+    expect(tile.className).toContain("size-[min(calc((100dvw-36px)/2),");
   });
 
   it("가로 2명은 세로와 같은 flex 묶음 배치 — 정사각 타일이 gap-1로 붙어 중앙 정렬 (BY-441)", async () => {
@@ -1697,7 +1657,7 @@ describe("LiveRoomPage — 컨트롤 바 시안 B (BY-427)", () => {
     });
     channel.published.length = 0;
 
-    await chooseMoreMenuItem("카메라 전환");
+    await userEvent.click(screen.getByRole("button", { name: "카메라 전환" }));
 
     await waitFor(() => {
       expect(channel.published).toContainEqual({ cameraOn: false });
@@ -1705,89 +1665,27 @@ describe("LiveRoomPage — 컨트롤 바 시안 B (BY-427)", () => {
     expect(channel.published).not.toContainEqual({ cameraOn: true });
   });
 
-  it("카메라가 꺼져 있으면 더보기의 카메라 전환은 비활성이고, 켜면 활성이다", async () => {
+  it("카메라가 꺼져 있으면 카메라 전환은 비활성이고, 켜면 활성이다", async () => {
     renderRoom();
-
     await enterRoom();
 
     // 무조건 끄고 입장이므로 초기 상태에서 전환할 카메라가 없다.
-    await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-    expect(screen.getByRole("menuitem", { name: "카메라 전환" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => {
-      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    });
+    expect(screen.getByRole("button", { name: "카메라 전환" })).toBeDisabled();
 
     await turnCameraOn();
 
-    await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-    expect(screen.getByRole("menuitem", { name: "카메라 전환" })).not.toHaveAttribute(
-      "aria-disabled",
-    );
+    expect(screen.getByRole("button", { name: "카메라 전환" })).toBeEnabled();
   });
 
-  it("하단 바는 카메라, 과목, 배경음, 나가기 순서이고 카메라 전환 버튼은 없다", async () => {
-    renderRoom();
-    await enterRoom();
-
-    const buttons = within(screen.getByTestId("room-control-bar")).getAllByRole("button");
-    expect(buttons.map((button) => button.getAttribute("aria-label"))).toEqual([
-      "카메라 켜기",
-      "과목",
-      "배경음",
-      "나가기",
-    ]);
-    expect(screen.queryByRole("button", { name: "카메라 전환" })).not.toBeInTheDocument();
-  });
-
-  it("더보기 메뉴는 세션 화면 안에 열려 세션 테마를 받는다", async () => {
-    renderRoom();
-    await enterRoom();
-
-    await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-
-    expect(screen.getByTestId("live-room-page")).toContainElement(screen.getByRole("menu"));
-  });
-
-  it("더보기를 다시 눌러 메뉴를 닫는 누름은 화면 탭 토글로 새지 않는다", async () => {
-    renderRoom();
-    await enterRoom();
-
-    await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-    // 열린 메뉴는 모달이라 나머지 화면이 접근성 트리에서 숨어 역할로는 찾지 못한다.
-    const more = screen.getByLabelText("더보기");
-    // jsdom의 PointerEvent 폴백은 좌표와 button을 싣지 않는다. MouseEvent로 직접 만들어 보낸다.
-    fireEvent(more, new MouseEvent("pointerdown", { bubbles: true, button: 0, clientX: 10 }));
-    fireEvent(more, new MouseEvent("pointerup", { bubbles: true, button: 0, clientX: 10 }));
-
-    expect(screen.queryByRole("menu")).not.toBeInTheDocument();
-    expect(screen.getByTestId("room-control-bar")).toHaveClass("pointer-events-auto");
-  });
-
-  it("더보기 메뉴가 열린 동안 하단 바는 누름을 받지 않아 바깥 누름으로 메뉴만 닫힌다", async () => {
-    renderRoom();
-    await enterRoom();
-
-    await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-
-    const bar = screen.getByTestId("room-control-bar");
-    expect(bar).toHaveClass("pointer-events-none");
-    expect(bar).not.toHaveClass("pointer-events-auto");
-    expect(bar).toHaveClass("translate-y-0");
-  });
-
-  it("조작이 숨으면 더보기 버튼도 흐려지고 탭을 받지 않는다", async () => {
+  it("조작이 숨으면 위쪽 줄 버튼도 흐려지고 탭을 받지 않는다", async () => {
     renderRoom();
     await enterRoom();
 
     tapSurface();
 
-    const more = screen.getByLabelText("더보기");
-    expect(more).toHaveClass("pointer-events-none", "opacity-0");
-    expect(more).toHaveAttribute("inert");
+    const topRight = screen.getByLabelText("카메라 전환").parentElement!;
+    expect(topRight).toHaveClass("pointer-events-none", "opacity-0");
+    expect(topRight).toHaveAttribute("inert");
   });
 
   it("카메라 켜기 모달 미리보기는 화면 높이 비례(상한 234px) — 가로에서도 잘리지 않는다", async () => {
@@ -1808,41 +1706,7 @@ describe("LiveRoomPage — 컨트롤 바 시안 B (BY-427)", () => {
   });
 });
 
-describe("LiveRoomPage — 더보기 초대코드 공유", () => {
-  it("복사로 끝나면 토스트를 띄우고 결과값으로 계측한다", async () => {
-    share.shareInvite.mockResolvedValue("copied");
-    renderRoom();
-    await enterRoom();
-
-    await chooseMoreMenuItem("초대코드 공유");
-
-    expect(await screen.findByText("초대코드를 복사했어요")).toBeInTheDocument();
-    expect(showCtaToast).toHaveBeenCalledTimes(1);
-    expect(share.shareInvite).toHaveBeenCalledWith("0712");
-    expect(share.trackInviteShared).toHaveBeenCalledWith("copied", "room_menu");
-    expect(share.trackMetaInviteShared).toHaveBeenCalledWith("copied");
-  });
-
-  it.each(["shared", "failed"] as const)(
-    "%s로 끝나면 토스트 없이 계측만 보낸다",
-    async (result) => {
-      share.shareInvite.mockResolvedValue(result);
-      renderRoom();
-      await enterRoom();
-
-      await chooseMoreMenuItem("초대코드 공유");
-
-      await waitFor(() => {
-        expect(share.trackInviteShared).toHaveBeenCalledWith(result, "room_menu");
-      });
-      expect(share.trackMetaInviteShared).toHaveBeenCalledWith(result);
-      // 토스트 판단은 계측과 같은 콜백에서 끝나므로 계측이 보이면 토스트 호출 여부도 확정이다.
-      expect(showCtaToast).not.toHaveBeenCalled();
-    },
-  );
-});
-
-describe("LiveRoomPage — 조작 자동 숨김", () => {
+describe("공용 공부방 본체 — 조작 자동 숨김", () => {
   const SLIDE = "translate-y-[calc(100%+env(safe-area-inset-bottom)+17px)]";
 
   /** 입장 때 걸린 숨김 타이머는 진짜 시계라, 가짜 시계로 바꾼 뒤 바를 눌러 5초를 새로 세게 한다. */
@@ -1857,23 +1721,27 @@ describe("LiveRoomPage — 조작 자동 숨김", () => {
     });
   }
 
+  /** 카메라 전환 버튼이 든 위쪽 줄 오른쪽 묶음이고 바와 함께 숨는다. */
+  function topRight() {
+    return screen.getByLabelText("카메라 전환").parentElement!;
+  }
+
   function expectControlsHidden() {
     const bar = screen.getByTestId("room-control-bar");
     expect(bar).toHaveClass(SLIDE, "pointer-events-none");
     expect(bar).toHaveAttribute("inert");
-    const more = screen.getByLabelText("더보기");
-    expect(more).toHaveClass("opacity-0", "pointer-events-none");
-    expect(more).toHaveAttribute("inert");
+    expect(topRight()).toHaveClass("opacity-0", "pointer-events-none");
+    expect(topRight()).toHaveAttribute("inert");
   }
 
   function expectControlsShown() {
     const bar = screen.getByTestId("room-control-bar");
     expect(bar).toHaveClass("translate-y-0");
     expect(bar).not.toHaveAttribute("inert");
-    expect(screen.getByLabelText("더보기")).not.toHaveAttribute("inert");
+    expect(topRight()).not.toHaveAttribute("inert");
   }
 
-  it("입장 직후 조작이 보이고, 5초 동안 조작이 없으면 바와 더보기가 숨어 inert가 된다", async () => {
+  it("입장 직후 조작이 보이고, 5초 동안 조작이 없으면 바와 위쪽 줄이 숨어 inert가 된다", async () => {
     renderRoom();
     await enterRoom();
     expectControlsShown();
@@ -1951,38 +1819,6 @@ describe("LiveRoomPage — 조작 자동 숨김", () => {
     expect(screen.getByText("합격")).toHaveAttribute("data-hidden", "true");
   });
 
-  it("왼쪽 위 내 시간 글자는 조작이 숨어도 남는다", async () => {
-    renderRoom();
-    await enterRoom();
-
-    expect(screen.getByTestId("room-time-text")).toHaveTextContent("00:00:00");
-    expect(screen.getByTestId("room-time-text")).toHaveTextContent("총 00:00:00");
-
-    restartHideTimerOnFakeClock();
-    advance(AUTO_HIDE_MS);
-    expectControlsHidden();
-    const timeText = screen.getByTestId("room-time-text");
-    expect(timeText).not.toHaveClass("opacity-0");
-    expect(timeText.closest("[inert], [aria-hidden='true']")).toBeNull();
-  });
-
-  it("조작이 숨으면 총 줄도 접히고, 다시 보이면 펼친다", async () => {
-    renderRoom();
-    await enterRoom();
-    expect(screen.getByTestId("room-time-total")).not.toHaveAttribute("aria-hidden");
-
-    restartHideTimerOnFakeClock();
-    advance(AUTO_HIDE_MS);
-    expectControlsHidden();
-    expect(screen.getByTestId("room-time-total")).toHaveClass("grid-rows-[0fr]");
-    expect(screen.getByTestId("room-time-total")).toHaveAttribute("aria-hidden", "true");
-
-    tapSurface();
-    expectControlsShown();
-    expect(screen.getByTestId("room-time-total")).toHaveClass("grid-rows-[1fr]");
-    expect(screen.getByTestId("room-time-total")).not.toHaveAttribute("aria-hidden");
-  });
-
   it("드래그(스크롤)는 바를 토글하지 않는다 — 이동 10px 초과면 탭이 아니다", async () => {
     renderRoom();
     await enterRoom();
@@ -2038,22 +1874,6 @@ describe("LiveRoomPage — 조작 자동 숨김", () => {
     expect(screen.getByText("합격")).not.toHaveAttribute("data-hidden");
   });
 
-  it("더보기 메뉴가 열려 있는 동안은 시간이 지나도 숨지 않는다", async () => {
-    renderRoom();
-    await enterRoom();
-
-    restartHideTimerOnFakeClock();
-    // Radix 트리거는 왼쪽 버튼 pointerdown에서 열리는데 jsdom의 PointerEvent 폴백은 button을 싣지 않는다.
-    fireEvent(
-      screen.getByLabelText("더보기"),
-      new MouseEvent("pointerdown", { bubbles: true, button: 0 }),
-    );
-    expect(screen.getByRole("menu")).toBeInTheDocument();
-
-    advance(AUTO_HIDE_MS * 3);
-    expectControlsShown();
-  });
-
   it("배경음 페이지가 열려 있는 동안은 시간이 지나도 숨지 않는다", async () => {
     renderRoom();
     await enterRoom();
@@ -2093,10 +1913,10 @@ describe("LiveRoomPage — 조작 자동 숨김", () => {
   });
 });
 
-describe("LiveRoomPage — 재입장 초기화 취급", () => {
+describe("공용 공부방 본체 — 재입장 초기화 취급", () => {
   it("SNAPSHOT에 서버 보존값이 있어도 입장 즉시 focusSec 0을 발행한다", async () => {
     const { channel } = renderRoom({
-      state: { inviteCode: "0712", graceRejoin: true },
+      state: { roomId: 42, graceRejoin: true, iceServers: [] },
       scenario: { snapshot: [member(7, { focusSec: 7320 })] },
     });
     await enterRoom();
@@ -2107,18 +1927,18 @@ describe("LiveRoomPage — 재입장 초기화 취급", () => {
   it("graceRejoin 재입장도 카메라 끔(일시정지)으로 들어간다 — join 재호출은 없다", async () => {
     renderRoom({
       // 서버가 이전 카메라 상태로 켬을 내려줘도 무시한다 — 재입장은 처음부터 취급.
-      state: { inviteCode: "0712", graceRejoin: true, cameraOn: true },
+      state: { roomId: 42, graceRejoin: true, iceServers: [], cameraOn: true },
       scenario: { snapshot: [member(7)] },
     });
     await enterRoom();
 
     expect(screen.getByRole("button", { name: "카메라 켜기" })).toBeInTheDocument();
-    expect(mockedRenewSeat).not.toHaveBeenCalled();
+    expect(mockedJoin).not.toHaveBeenCalled();
   });
 
   it("서버 보존값이 있어도 내 타일에는 시간을 그리지 않는다", async () => {
     renderRoom({
-      state: { inviteCode: "0712", graceRejoin: true },
+      state: { roomId: 42, graceRejoin: true, iceServers: [] },
       scenario: { snapshot: [member(7, { focusSec: 7320 }), member(8)] },
     });
 
@@ -2141,7 +1961,7 @@ function returnForeground() {
   document.dispatchEvent(new Event("visibilitychange"));
 }
 
-describe("LiveRoomPage — 유예 만료 복귀", () => {
+describe("공용 공부방 본체 — 유예 만료 복귀", () => {
   // 헬퍼가 덮어쓴 인스턴스 속성을 지워 prototype 원본을 복원한다 — 단언 실패로 테스트가
   // returnForeground 전에 중단되면 hidden이 남아 뒤 테스트가 연쇄 실패한다(봇 리뷰 반영).
   afterEach(() => {
@@ -2169,7 +1989,7 @@ describe("LiveRoomPage — 유예 만료 복귀", () => {
     vi.useRealTimers();
   }
 
-  it("유예를 넘겨 복귀하면 채널을 끊고 자동 종료·제출 후 저장 안내를 남기고 소셜 홈으로 이동한다", async () => {
+  it("유예를 넘겨 복귀하면 채널을 끊고 자동 종료·제출 후 저장 안내를 남기고 그룹 홈으로 이동한다", async () => {
     let channelStatusAtSubmit: string | null = null;
     const rendered = renderRoom({ scenario: { snapshot: [member(7)] } });
     vi.mocked(submitStudySession).mockImplementation(async () => {
@@ -2183,21 +2003,21 @@ describe("LiveRoomPage — 유예 만료 복귀", () => {
     expect(vi.mocked(submitStudySession)).toHaveBeenCalledTimes(1);
     // 제출 시점에 채널이 이미 끊겨 있어야 한다 — 자동 재연결이 서버 상태를 건드리는 경쟁 차단.
     expect(channelStatusAtSubmit).toBe("closed");
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
     expect(consumeSocialRoomNotice()).toEqual({
       kind: "grace-end",
       message: "자리를 오래 비워서 공부를 종료했어요.\n공부 기록은 저장되었으니 안심하세요.",
     });
   });
 
-  it("제출이 실패해도 실패 안내를 남기고 소셜 홈으로 이동한다", async () => {
+  it("제출이 실패해도 실패 안내를 남기고 그룹 홈으로 이동한다", async () => {
     vi.mocked(submitStudySession).mockRejectedValue(new Error("네트워크"));
     renderRoom({ scenario: { snapshot: [member(7)] } });
     await enterRoom();
     await studyOverOneMinute();
     await expireGraceAndReturn();
 
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
     expect(consumeSocialRoomNotice()).toEqual({
       kind: "grace-end",
       message: "자리를 오래 비워서 공부를 종료했어요.\n공부 기록은 저장되니 안심하세요.",
@@ -2213,38 +2033,38 @@ describe("LiveRoomPage — 유예 만료 복귀", () => {
     await expireGraceAndReturn();
 
     expect(vi.mocked(submitStudySession)).toHaveBeenCalledTimes(1);
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
     expect(consumeSocialRoomNotice()).toEqual({
       kind: "grace-end",
       message: "자리를 오래 비워서 공부를 종료했어요.\n1분 미만 공부는 기록에 표시되지 않아요",
     });
   });
 
-  it("순공 1분 미만 + 제출 실패도 같은 미달 안내로 소셜 홈에 간다", async () => {
+  it("순공 1분 미만 + 제출 실패도 같은 미달 안내로 그룹 홈에 간다", async () => {
     vi.mocked(submitStudySession).mockRejectedValue(new Error("네트워크"));
     renderRoom({ scenario: { snapshot: [member(7)] } });
     await enterRoom();
     vi.useFakeTimers();
     await expireGraceAndReturn();
 
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
     expect(consumeSocialRoomNotice()).toEqual({
       kind: "grace-end",
       message: "자리를 오래 비워서 공부를 종료했어요.\n1분 미만 공부는 기록에 표시되지 않아요",
     });
   });
 
-  it("카메라를 끈 채(수동 일시정지) 20분 넘게 숨어도 안내를 남기고 소셜 홈으로 이동한다", async () => {
+  it("카메라를 끈 채(수동 일시정지) 1시간 넘게 숨어도 안내를 남기고 그룹 홈으로 이동한다", async () => {
     vi.mocked(submitStudySession).mockResolvedValue([]);
     renderRoom({ scenario: { snapshot: [member(7)] } });
     await enterRoom();
     // 실기기 백그라운드에서는 타이머가 멈추고 복귀 때 벽시계로 판정한다 — 타이머를
-    // 돌리지 않고 시계만 건너뛰어 그 상황을 재현한다. 20분 일시정지 감시자가 먼저
+    // 돌리지 않고 시계만 건너뛰어 그 상황을 재현한다. 1시간 일시정지 감시자가 먼저
     // 종료시켜도 유예 안내와 이동은 빠지면 안 된다.
     vi.useFakeTimers();
     act(goBackground);
     act(() => {
-      vi.setSystemTime(Date.now() + 21 * 60_000);
+      vi.setSystemTime(Date.now() + 61 * 60_000);
     });
     act(returnForeground);
     await act(async () => {
@@ -2252,23 +2072,23 @@ describe("LiveRoomPage — 유예 만료 복귀", () => {
     });
     vi.useRealTimers();
 
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
     expect(consumeSocialRoomNotice()).toEqual({
       kind: "grace-end",
       message: "자리를 오래 비워서 공부를 종료했어요.\n1분 미만 공부는 기록에 표시되지 않아요",
     });
   });
 
-  it("숨어 있는 동안 20분 감시자가 먼저 종료를 끝내도(제출 성공) 안내가 남는다", async () => {
+  it("숨어 있는 동안 1시간 감시자가 먼저 종료를 끝내도(제출 성공) 안내가 남는다", async () => {
     vi.mocked(submitStudySession).mockResolvedValue([]);
     renderRoom({ scenario: { snapshot: [member(7)] } });
     await enterRoom();
     // 백그라운드에서도 스로틀된 타이머가 도는 기기 재현 — 숨김 중에 21분을 그대로
-    // 돌리면 20분 감시자가 복귀 전에 종료·제출까지 끝낸다.
+    // 돌리면 1시간 감시자가 복귀 전에 종료·제출까지 끝낸다.
     vi.useFakeTimers();
     act(goBackground);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(21 * 60_000);
+      await vi.advanceTimersByTimeAsync(61 * 60_000);
     });
     act(returnForeground);
     await act(async () => {
@@ -2276,21 +2096,21 @@ describe("LiveRoomPage — 유예 만료 복귀", () => {
     });
     vi.useRealTimers();
 
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
     expect(consumeSocialRoomNotice()).toEqual({
       kind: "grace-end",
       message: "자리를 오래 비워서 공부를 종료했어요.\n1분 미만 공부는 기록에 표시되지 않아요",
     });
   });
 
-  it("숨어 있는 동안 20분 감시자의 제출이 실패해도 복귀하면 안내를 남기고 이동한다", async () => {
+  it("숨어 있는 동안 1시간 감시자의 제출이 실패해도 복귀하면 안내를 남기고 이동한다", async () => {
     vi.mocked(submitStudySession).mockRejectedValue(new Error("네트워크"));
     renderRoom({ scenario: { snapshot: [member(7)] } });
     await enterRoom();
     vi.useFakeTimers();
     act(goBackground);
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(21 * 60_000);
+      await vi.advanceTimersByTimeAsync(61 * 60_000);
     });
     act(returnForeground);
     await act(async () => {
@@ -2298,7 +2118,7 @@ describe("LiveRoomPage — 유예 만료 복귀", () => {
     });
     vi.useRealTimers();
 
-    expect(await screen.findByTestId("social-home-stub")).toBeInTheDocument();
+    expect(await screen.findByTestId("group-home-stub")).toBeInTheDocument();
     expect(consumeSocialRoomNotice()).toEqual({
       kind: "grace-end",
       message: "자리를 오래 비워서 공부를 종료했어요.\n1분 미만 공부는 기록에 표시되지 않아요",
@@ -2322,7 +2142,7 @@ describe("LiveRoomPage — 유예 만료 복귀", () => {
   });
 });
 
-describe("LiveRoomPage — 햅틱", () => {
+describe("공용 공부방 본체 — 햅틱", () => {
   it("카메라 켜기 확정은 medium, 카메라 끄기는 light 햅틱을 한 번씩 울린다", async () => {
     renderRoom();
     await enterRoom();
@@ -2353,7 +2173,7 @@ describe("LiveRoomPage — 햅틱", () => {
   });
 });
 
-describe("LiveRoomPage — 배경음", () => {
+describe("공용 공부방 본체 — 배경음", () => {
   const CATALOG_JSON = JSON.stringify({
     version: 1,
     sounds: [{ id: "white", kind: "synth", label: "백색소음" }],
@@ -2459,7 +2279,7 @@ describe("LiveRoomPage — 배경음", () => {
     await enterRoom();
     await userEvent.click(screen.getByRole("button", { name: "배경음" }));
     expect(screen.getByRole("dialog", { name: "배경음" })).toBeInTheDocument();
-    mockedRenewSeat.mockRejectedValue(new ApiError("자리 회수", 409, "CONFLICT"));
+    mockedJoin.mockRejectedValue(new ApiError("자리 회수", 409, "CONFLICT"));
 
     act(() => channel.emitServerMessage({ type: "ROOM_UNAVAILABLE", roomId: 42 }));
 
@@ -2560,7 +2380,7 @@ describe("LiveRoomPage — 배경음", () => {
   });
 });
 
-describe("LiveRoomPage — 과목", () => {
+describe("공용 공부방 본체 — 과목", () => {
   const MATH: SubjectResponse = {
     id: 3,
     name: "수학",
@@ -2569,49 +2389,10 @@ describe("LiveRoomPage — 과목", () => {
     focusSec: 600,
     tasks: [],
   };
-  const SLIDE = "translate-y-[calc(100%+env(safe-area-inset-bottom)+17px)]";
-
   afterEach(() => {
     cleanup();
     resetGlassChrome();
   });
-
-  const pill = () => screen.queryByRole("button", { name: /^수학.*순공/ });
-
-  /** 오늘(플래너 하루)의 05:01부터 수학으로 저장된 세션을 깔아 알약의 바탕값을 만든다. 서버 누적(`MATH.focusSec`)은 쓰이지 않는다. */
-  function saveMathToday(focusSec: number) {
-    const dateKey = plannerDateKeyOf(new Date());
-    const startMs = plannerDayWindow(dateKey).startMs + 60_000;
-    const startedAt = new Date(startMs).toISOString();
-    const endedAt = new Date(startMs + focusSec * 1000).toISOString();
-    listStudySessionStats.mockImplementation(async (date) =>
-      date === dateKey
-        ? {
-            ...EMPTY_STATS,
-            sessions: [
-              {
-                id: 1,
-                statDate: dateKey,
-                startedAt,
-                endedAt,
-                studySec: focusSec,
-                focusSec,
-                focusRate: 100,
-                eventCounts: EMPTY_STATS.totalEventCounts,
-                events: [],
-                subjectSegments: [
-                  { subjectId: MATH.id, startedAt, endedAt, studySec: focusSec, focusSec },
-                ],
-                completedTasks: [],
-              },
-            ],
-            subjects: [
-              { id: MATH.id, name: MATH.name, colorIndex: MATH.colorIndex, deleted: false },
-            ],
-          }
-        : EMPTY_STATS,
-    );
-  }
 
   /** 카메라를 켠 채 과목 페이지에서 수학의 재생 버튼을 누른다. */
   async function pickMathWithCameraOn() {
@@ -2645,7 +2426,7 @@ describe("LiveRoomPage — 과목", () => {
     expect(headTime()).toHaveStyle({ "--session-state-color": sessionStateColors.FOCUS.dark });
   });
 
-  it("과목 버튼으로 열면 세션 화면 안에 페이지가 열리고, 닫으면 버튼으로 포커스가 돌아온다", async () => {
+  it("과목 이름으로 열면 세션 화면 안에 페이지가 열리고, 닫으면 그 버튼으로 포커스가 돌아온다", async () => {
     renderRoom();
     await enterRoom();
 
@@ -2656,11 +2437,7 @@ describe("LiveRoomPage — 과목", () => {
     expect(
       within(screen.getByRole("heading", { name: "과목" }).parentElement!).getByText(/^순공시간 /),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "과목", hidden: true })).toHaveAttribute(
-      "aria-expanded",
-      "true",
-    );
-    expect(subjectTracking.trackSubjectSheetOpened).toHaveBeenCalledWith("button", "social");
+    expect(subjectTracking.trackSubjectSheetOpened).toHaveBeenCalledWith("label", "social");
 
     await userEvent.keyboard("{Escape}");
 
@@ -2671,15 +2448,6 @@ describe("LiveRoomPage — 과목", () => {
     expect(subjectTracking.trackSubjectSheetClosed).toHaveBeenCalledWith(
       expect.objectContaining({ closedBy: "back", roomType: "social" }),
     );
-  });
-
-  it("과목을 고르지 않았으면 알약이 없다", async () => {
-    listSubjects.mockResolvedValue([MATH]);
-    renderRoom();
-    await enterRoom();
-
-    await waitFor(() => expect(listSubjects).toHaveBeenCalled());
-    expect(pill()).not.toBeInTheDocument();
   });
 
   it("페이지가 닫힌 동안 미리 받기가 실패하면 토스트를 띄우지 않는다", async () => {
@@ -2705,83 +2473,16 @@ describe("LiveRoomPage — 과목", () => {
     await waitFor(() => expect(listSubjects).toHaveBeenCalledTimes(2));
   });
 
-  it("카메라가 켜진 채 재생을 누르면 그 과목을 고르고 페이지를 닫으며, 알약에 이름과 오늘 저장 기록이 더해진 시간이 보인다", async () => {
-    saveMathToday(600);
+  it("카메라가 켜진 채 재생을 누르면 그 과목을 고르고 페이지를 닫으며, 위쪽 줄에 과목 이름이 보인다", async () => {
     await pickMathWithCameraOn();
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(pill()).toHaveTextContent(/수학00:10:0\d/);
-    expect(screen.getByRole("button", { name: "과목 선택됨" })).toHaveAttribute("data-on", "true");
+    expect(screen.getByRole("button", { name: "과목 수학" })).toBeInTheDocument();
     expect(subjectTracking.trackSubjectItemSelected).toHaveBeenCalledWith("subject", "social");
     expect(subjectTracking.trackSubjectSheetClosed).toHaveBeenCalledWith(
       expect.objectContaining({ closedBy: "play" }),
     );
-  });
-
-  it("알약은 내 시간 글자 바로 아래 왼쪽에 놓이고 이름이 길면 화면 폭 안에서 잘린다", async () => {
-    listSubjects.mockResolvedValue([{ ...MATH, name: "수학".repeat(20) }]);
-    renderRoom();
-    await enterRoom();
-    await turnCameraOn();
-    await userEvent.click(screen.getByRole("button", { name: "과목" }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: `${"수학".repeat(20)} 측정 시작` }),
-    );
-
-    const subjectPill = await screen.findByRole("button", { name: /^(수학)+.*순공/ });
-    const timeText = screen.getByTestId("room-time-text");
-    expect(timeText.nextElementSibling).toContainElement(subjectPill);
-    // 시간 글자와 알약을 묶은 칸이 오른쪽에도 화면 여백을 둬서 알약 폭의 상한이 된다.
-    expect(timeText.parentElement).toHaveClass(
-      "left-[calc(env(safe-area-inset-left)+16px)]",
-      "right-[calc(env(safe-area-inset-right)+16px)]",
-    );
-    expect(subjectPill).toHaveClass("max-w-full");
-    expect(within(subjectPill).getByText("수학".repeat(20))).toHaveClass("truncate");
-  });
-
-  it("알약 위로는 흐림 배경을 끊는 transform·opacity·filter 조상이 없다", async () => {
-    await pickMathWithCameraOn();
-    const subjectPill = await screen.findByRole("button", { name: /^수학.*순공/ });
-    const page = screen.getByTestId("live-room-page");
-
-    for (let node = subjectPill.parentElement; node && node !== page; node = node.parentElement) {
-      expect(node.className).not.toMatch(/(^|\s)(translate|scale|rotate|opacity|filter|blur)-/);
-    }
-  });
-
-  it("알약을 누르면 페이지가 열리고, 닫으면 알약으로 포커스가 돌아온다", async () => {
-    await pickMathWithCameraOn();
-    const subjectPill = await screen.findByRole("button", { name: /^수학.*순공/ });
-
-    await userEvent.click(subjectPill);
-    expect(subjectTracking.trackSubjectSheetOpened).toHaveBeenLastCalledWith("label", "social");
-    expect(screen.getByRole("dialog", { name: "과목" })).toBeInTheDocument();
-
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(subjectPill).toHaveFocus());
-  });
-
-  it("조작이 숨어도 알약은 남고 누를 수 있다", async () => {
-    await pickMathWithCameraOn();
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-
-    vi.useFakeTimers();
-    fireEvent.pointerDown(screen.getByTestId("room-control-bar"));
-    act(() => {
-      vi.advanceTimersByTime(AUTO_HIDE_MS);
-    });
-
-    expect(screen.getByTestId("room-control-bar")).toHaveClass(SLIDE);
-    const subjectPill = pill();
-    expect(subjectPill?.closest("[inert], [aria-hidden='true']")).toBeNull();
-    // 총 줄이 접힌 자리로 올라가도 시간 글자 바로 다음 칸에 남는다.
-    expect(screen.getByTestId("room-time-total")).toHaveAttribute("aria-hidden", "true");
-    expect(screen.getByTestId("room-time-text").nextElementSibling).toContainElement(subjectPill);
-
-    fireEvent.click(subjectPill as HTMLElement);
-    expect(screen.getByRole("dialog", { name: "과목" })).toBeInTheDocument();
   });
 
   it("카메라가 꺼진 채 재생을 누르면 과목을 고르고 페이지를 닫은 뒤 카메라 켜기 확인 창을 연다. 취소하면 일시정지와 과목이 남는다", async () => {
@@ -2802,10 +2503,9 @@ describe("LiveRoomPage — 과목", () => {
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "카메라 켜기" })).toBeInTheDocument();
-    expect(pill()?.querySelector("img")).toHaveClass("opacity-40");
-    // 확인 창을 연 재생 버튼은 닫힌 페이지와 함께 사라져서 페이지를 연 과목 버튼으로 돌아간다.
+    // 확인 창을 연 재생 버튼은 닫힌 페이지와 함께 사라져서 페이지를 연 과목 이름 버튼으로 돌아간다.
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "과목 선택됨" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "과목 수학" })).toHaveFocus();
     });
   });
 
@@ -2820,9 +2520,8 @@ describe("LiveRoomPage — 과목", () => {
     await userEvent.click(within(confirm).getByRole("button", { name: "카메라 켜기" }));
 
     expect(await screen.findByRole("button", { name: "카메라 끄기" })).toBeInTheDocument();
-    expect(pill()?.querySelector("img")).toHaveClass("animate-pulse");
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: "과목 선택됨" })).toHaveFocus();
+      expect(screen.getByRole("button", { name: "과목 수학" })).toHaveFocus();
     });
   });
 
@@ -2832,7 +2531,7 @@ describe("LiveRoomPage — 과목", () => {
     await enterRoom();
     await userEvent.click(screen.getByRole("button", { name: "과목" }));
     expect(screen.getByRole("dialog", { name: "과목" })).toBeInTheDocument();
-    mockedRenewSeat.mockRejectedValue(new ApiError("자리 회수", 409, "CONFLICT"));
+    mockedJoin.mockRejectedValue(new ApiError("자리 회수", 409, "CONFLICT"));
 
     act(() => channel.emitServerMessage({ type: "ROOM_UNAVAILABLE", roomId: 42 }));
 
@@ -2879,18 +2578,7 @@ describe("LiveRoomPage — 과목", () => {
     });
   });
 
-  it("더보기 메뉴가 열린 동안 알약은 누름을 받지 않아 바깥 누름으로 메뉴만 닫힌다", async () => {
-    await pickMathWithCameraOn();
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-
-    await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-
-    const subjectPill = screen.getByRole("button", { name: /^수학.*순공/, hidden: true });
-    expect(subjectPill).toHaveClass("pointer-events-none");
-    expect(subjectPill).not.toHaveClass("pointer-events-auto");
-  });
-
-  it("제출 중에는 알약이 누를 수 없는 글자가 된다", async () => {
+  it("제출 중에는 과목 이름 버튼을 누를 수 없다", async () => {
     vi.mocked(submitStudySession).mockReturnValue(new Promise(() => undefined));
     await pickMathWithCameraOn();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -2899,37 +2587,17 @@ describe("LiveRoomPage — 과목", () => {
     await userEvent.click(screen.getByRole("button", { name: "공부 종료" }));
 
     expect(await screen.findByText("저장 중...")).toBeInTheDocument();
-    expect(pill()).not.toBeInTheDocument();
-    expect(screen.getByText("수학").parentElement).toHaveClass("pointer-events-none");
-  });
-
-  it("바의 과목 앱 버튼은 누르면 페이지를 열고, 과목을 고르면 active 색으로 바뀐다", async () => {
-    listSubjects.mockResolvedValue([MATH]);
-    const { control } = await enterAppRoom();
-    expect(control("room-subject")).toMatchObject({ systemImage: "book", tone: "default" });
-
-    pressNative("room-subject", 0);
-    expect(screen.getByRole("dialog", { name: "과목" })).toBeInTheDocument();
-    await userEvent.click(await screen.findByRole("button", { name: "수학 측정 시작" }));
-    const confirm = await screen.findByRole("alertdialog");
-    await userEvent.click(within(confirm).getByRole("button", { name: "취소" }));
-
-    await waitFor(() => {
-      expect(control("room-subject")).toMatchObject({
-        tone: "active",
-        accessibilityLabel: "과목 선택됨",
-      });
-    });
+    expect(screen.getByRole("button", { name: "과목 수학" })).toBeDisabled();
   });
 });
 
-describe("LiveRoomPage — 앱 glass 바 버튼", () => {
+describe("공용 공부방 본체 — 앱 glass 바 버튼", () => {
   afterEach(() => {
     cleanup();
     resetGlassChrome();
   });
 
-  it("바 버튼 네 개를 앱 버튼으로 등록해 웹 원본을 숨기고, 더보기는 웹으로 남긴다", async () => {
+  it("바 버튼 다섯 개를 앱 버튼으로 등록해 웹 원본을 숨기고, 위쪽 줄 버튼은 웹으로 남긴다", async () => {
     const { postMessage } = await enterAppRoom();
 
     // 앱은 좌표로 놓아서 등록 순서는 보지 않는다.
@@ -2939,38 +2607,28 @@ describe("LiveRoomPage — 앱 glass 바 버튼", () => {
       { id: "room-ambient", systemImage: "music.note", tone: "default" },
       { id: "room-camera", systemImage: "video.slash.fill", tone: "danger" },
       { id: "room-exit", systemImage: "rectangle.portrait.and.arrow.right", tone: "danger" },
-      { id: "room-subject", systemImage: "book", tone: "default" },
+      { id: "room-mic", systemImage: "mic.slash.fill", tone: "danger" },
+      { id: "room-timer", systemImage: "timer", tone: "default" },
     ]);
     for (const button of screen.getByTestId("room-control-bar").querySelectorAll("button")) {
       expect(button).toHaveAttribute("aria-hidden", "true");
     }
-    expect(screen.getByRole("button", { name: "더보기" })).not.toHaveAttribute("aria-hidden");
+    expect(screen.getByRole("button", { name: "카메라 전환" })).not.toHaveAttribute("aria-hidden");
   });
 
-  it("조작이 숨으면 네 버튼이 흐려지고, 다시 보이면 돌아온다", async () => {
+  it("조작이 숨으면 다섯 버튼이 흐려지고, 다시 보이면 돌아온다", async () => {
     const { postMessage } = await enterAppRoom();
     const faded = () => lastInlineControls(postMessage).map((sent) => sent.faded);
-    expect(faded()).toEqual([false, false, false, false]);
+    expect(faded()).toEqual([false, false, false, false, false]);
 
     tapSurface();
-    expect(faded()).toEqual([true, true, true, true]);
+    expect(faded()).toEqual([true, true, true, true, true]);
 
     tapSurface();
-    expect(faded()).toEqual([false, false, false, false]);
+    expect(faded()).toEqual([false, false, false, false, false]);
   });
 
-  it("더보기 메뉴가 열린 동안 네 버튼의 누름을 막고, 닫히면 돌아온다", async () => {
-    const { postMessage } = await enterAppRoom();
-    const disabled = () => lastInlineControls(postMessage).map((sent) => sent.disabled);
-
-    await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-    expect(disabled()).toEqual([true, true, true, true]);
-
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(disabled()).toEqual([false, false, false, false]));
-  });
-
-  it("제출 중에는 네 버튼의 누름을 막는다", async () => {
+  it("제출 중에는 다섯 버튼의 누름을 막는다", async () => {
     vi.mocked(submitStudySession).mockReturnValue(new Promise(() => undefined));
     const { postMessage } = await enterAppRoom();
 
@@ -2982,6 +2640,7 @@ describe("LiveRoomPage — 앱 glass 바 버튼", () => {
     expect(await screen.findByText("저장 중...")).toBeInTheDocument();
     await waitFor(() =>
       expect(lastInlineControls(postMessage).map((sent) => sent.disabled)).toEqual([
+        true,
         true,
         true,
         true,
@@ -3020,7 +2679,7 @@ describe("LiveRoomPage — 앱 glass 바 버튼", () => {
     const { postMessage } = await enterAppRoom("segment,switch,button");
 
     expect(lastInlineControls(postMessage)).toEqual([]);
-    for (const name of ["카메라 켜기", "과목", "배경음", "나가기"]) {
+    for (const name of ["카메라 켜기", "마이크 켜기", "타이머", "배경음", "나가기"]) {
       expect(screen.getByRole("button", { name })).not.toHaveAttribute("aria-hidden");
     }
   });
