@@ -220,13 +220,52 @@ describe("PcStudySession 공부 상태 창 꺼내기", () => {
       await popOutBody().findByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
     );
 
-    expect(pip.last()!.resizeBy).toHaveBeenCalledWith(80, 252);
+    expect(pip.last()!.resizeBy).toHaveBeenCalledWith(104, 8);
 
     fireEvent.click(popOutBody().getByRole("button", { name: i18n.t("desktop:session.pause") }));
 
     expect(
       panel().getByRole("button", { name: i18n.t("desktop:session.resume") }),
     ).toBeInTheDocument();
+  });
+
+  it("카메라가 켜져 있으면 영상까지 들어가게 창을 더 키운다", async () => {
+    writeMeasureMode("camera");
+    markSessionGuideSeen(7);
+    pip = installFakeDocumentPip();
+    renderSession(cameraSession());
+    await userEvent.click(panel().getByRole("button", { name: toggleName() }));
+
+    fireEvent.click(
+      await popOutBody().findByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
+    );
+
+    expect(pip.last()!.resizeBy).toHaveBeenCalledWith(80, 236);
+  });
+
+  // 가짜 카메라는 스트림을 내지 않아서, 일시정지로 카메라가 멈춘 뒤와 같은 스트림 없는 상태를 그대로 본다.
+  it("카메라가 켜진 채 펼쳐 두고 일시정지해 스트림이 없어도 카메라 배치를 지킨다", async () => {
+    writeMeasureMode("camera");
+    markSessionGuideSeen(7);
+    pip = installFakeDocumentPip();
+    renderSession(cameraSession());
+    await userEvent.click(panel().getByRole("button", { name: toggleName() }));
+    fireEvent.click(
+      await popOutBody().findByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
+    );
+
+    fireEvent.click(popOutBody().getByRole("button", { name: i18n.t("desktop:session.pause") }));
+
+    expect(
+      await popOutBody().findByRole("button", { name: i18n.t("desktop:session.resume") }),
+    ).toBeInTheDocument();
+    expect(pip.last()!.document.body.querySelector("video")).toBeNull();
+    const collapse = popOutBody().getByRole("button", {
+      name: i18n.t("desktop:session.popOut.collapse"),
+    });
+    expect(collapse.closest(".w-80")).not.toBeNull();
+    expect(collapse.closest(".w-86")).toBeNull();
+    expect(pip.last()!.resizeBy).toHaveBeenCalledTimes(1);
   });
 
   it("공부를 끝내면 창을 닫고 세션이 끝나 닫았다고 알린다", async () => {
@@ -255,9 +294,9 @@ describe("PcStudySession 공부 상태 창 꺼내기", () => {
     const released = new Promise<void>((resolve) => {
       release = resolve;
     });
-    pip.requestWindow.mockImplementationOnce(async () => {
+    pip.requestWindow.mockImplementationOnce(async (...args: unknown[]) => {
       await released;
-      return makeWindow();
+      return makeWindow(...args);
     });
     renderSession();
 

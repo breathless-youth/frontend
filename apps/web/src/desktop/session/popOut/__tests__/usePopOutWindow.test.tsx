@@ -169,4 +169,97 @@ describe("usePopOutWindow", () => {
     act(() => result.current.resize(MINI));
     expect(pip.last()!.resizeBy).toHaveBeenLastCalledWith(-80, -252);
   });
+
+  it("사용자가 창 가장자리를 끌어 크기가 바뀌었으면 실제 안쪽 크기와의 차이로 늘인다", async () => {
+    pip = installFakeDocumentPip();
+    const { result } = renderHook(() => usePopOutWindow({ onClosed: vi.fn() }));
+    await act(async () => {
+      await result.current.open(MINI);
+    });
+    const win = pip.last()!;
+    win.innerWidth = 300;
+    win.innerHeight = 120;
+    act(() => result.current.resize(EXPANDED));
+    expect(win.resizeBy).toHaveBeenCalledExactlyOnceWith(20, 220);
+  });
+
+  it("크기가 이미 같으면 창 크기를 건드리지 않는다", async () => {
+    pip = installFakeDocumentPip();
+    const { result } = renderHook(() => usePopOutWindow({ onClosed: vi.fn() }));
+    await act(async () => {
+      await result.current.open(MINI);
+    });
+    act(() => result.current.resize(MINI));
+    expect(pip.last()!.resizeBy).not.toHaveBeenCalled();
+  });
+
+  it("브라우저가 크기 바꾸기를 거절해도 오류를 밖으로 던지지 않는다", async () => {
+    pip = installFakeDocumentPip();
+    const { result } = renderHook(() => usePopOutWindow({ onClosed: vi.fn() }));
+    await act(async () => {
+      await result.current.open(MINI);
+    });
+    pip.last()!.resizeBy.mockImplementation(() => {
+      throw new DOMException("no", "NotAllowedError");
+    });
+    expect(() => result.current.resize(EXPANDED)).not.toThrow();
+  });
+
+  it("끌어서 바뀐 창은 창 안을 클릭했을 때 사용자 동작이 살아 있으면 원래 크기로 돌아간다", async () => {
+    pip = installFakeDocumentPip();
+    const { result } = renderHook(() => usePopOutWindow({ onClosed: vi.fn() }));
+    await act(async () => {
+      await result.current.open(MINI);
+    });
+    const win = pip.last()!;
+    const userActivation = { isActive: false };
+    Object.assign(win, { navigator: { userActivation } });
+    win.innerWidth = 300;
+    win.innerHeight = 120;
+
+    win.dispatchEvent(new MouseEvent("click"));
+    expect(win.resizeBy).not.toHaveBeenCalled();
+
+    userActivation.isActive = true;
+    win.dispatchEvent(new MouseEvent("click"));
+    expect(win.resizeBy).toHaveBeenCalledExactlyOnceWith(-60, -32);
+
+    win.dispatchEvent(new MouseEvent("click"));
+    expect(win.resizeBy).toHaveBeenCalledTimes(1);
+  });
+
+  it("창 안의 핀치 확대와 보통 스크롤을 모두 막는다", async () => {
+    pip = installFakeDocumentPip();
+    const { result } = renderHook(() => usePopOutWindow({ onClosed: vi.fn() }));
+    await act(async () => {
+      await result.current.open(MINI);
+    });
+    const win = pip.last()!;
+    const pinch = new WheelEvent("wheel", { ctrlKey: true, cancelable: true });
+    const scroll = new WheelEvent("wheel", { cancelable: true });
+    win.dispatchEvent(pinch);
+    win.dispatchEvent(scroll);
+    expect(pinch.defaultPrevented).toBe(true);
+    expect(scroll.defaultPrevented).toBe(true);
+  });
+
+  it("창 안의 확대·축소·원래대로 단축키는 막고 다른 단축키는 그대로 둔다", async () => {
+    pip = installFakeDocumentPip();
+    const { result } = renderHook(() => usePopOutWindow({ onClosed: vi.fn() }));
+    await act(async () => {
+      await result.current.open(MINI);
+    });
+    const win = pip.last()!;
+    const press = (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent("keydown", { cancelable: true, ...init });
+      win.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(press({ key: "=", metaKey: true })).toBe(true);
+    expect(press({ key: "+", ctrlKey: true })).toBe(true);
+    expect(press({ key: "-", metaKey: true })).toBe(true);
+    expect(press({ key: "0", ctrlKey: true })).toBe(true);
+    expect(press({ key: "=" })).toBe(false);
+    expect(press({ key: "w", metaKey: true })).toBe(false);
+  });
 });

@@ -32,13 +32,18 @@ describe("popOutClock", () => {
   });
 });
 
+// jsdom에는 MediaStream이 없어서 영상 요소에 붙일 값만 흉내 낸다.
+const fakeStream = { getTracks: () => [], getVideoTracks: () => [] } as unknown as MediaStream;
+
 // jsdom에는 Web Animations API와 matchMedia가 없어서 마스코트는 움직임 없이 칸만 바꾼다.
 function renderPopOut(overrides: Partial<PcPopOutProps> = {}) {
   const props: PcPopOutProps = {
     state: { kind: "FOCUS" },
     seconds: 2533,
     stopped: false,
-    subjectName: "수학",
+    cameraOn: false,
+    stream: null,
+    facing: "front",
     onTogglePause: vi.fn(),
     onExpandedChange: vi.fn(),
     ...overrides,
@@ -48,6 +53,94 @@ function renderPopOut(overrides: Partial<PcPopOutProps> = {}) {
 }
 
 describe("PcPopOut", () => {
+  it("창을 늘여도 내용은 미니 크기 그대로다", () => {
+    renderPopOut();
+    const button = screen.getByRole("button", { name: i18n.t("desktop:session.popOut.expand") });
+    expect(button.parentElement).toHaveClass("relative", "w-60", "h-22");
+    expect(button.parentElement).not.toHaveClass("flex-1");
+  });
+
+  it("펼친 모드의 영상은 여백과 둥근 모서리 없이 내용 폭을 채운다", async () => {
+    const { container } = renderPopOut({ cameraOn: true, stream: fakeStream });
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
+    );
+    const surface = container.querySelector("[data-session-surface='camera']")!;
+    expect(surface).toHaveClass("w-full", "aspect-4/3");
+    expect(surface.className).not.toMatch(/rounded/);
+    const content = surface.parentElement!.parentElement!;
+    expect(content).toHaveClass("w-80");
+    expect(content.className).not.toMatch(/(^|\s)(p|px|pt)-\d|flex-1/);
+  });
+
+  it("카메라가 켜져 있으면 마스코트를 영상 왼쪽 아래에 얹고 시간 옆에 둥근 일시정지와 접기를 둔다", async () => {
+    const { container } = renderPopOut({ cameraOn: true, stream: fakeStream });
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
+    );
+    const videoBox = container.querySelector("[data-session-surface='camera']")!.parentElement!;
+    const mascot = container.querySelector("img")!.parentElement!;
+    expect(videoBox).toHaveClass("relative");
+    expect(videoBox).toContainElement(mascot);
+    expect(mascot).toHaveClass("absolute", "left-1.5", "bottom-1.5", "translate-y-0");
+    expect(mascot.className).not.toMatch(/(^|\s)(static|top-1\/2)(\s|$)/);
+
+    const pause = screen.getByRole("button", { name: i18n.t("desktop:session.pause") });
+    expect(pause).toHaveTextContent(/^$/);
+    expect(pause).toHaveClass("size-12", "rounded-full");
+    const collapse = screen.getByRole("button", {
+      name: i18n.t("desktop:session.popOut.collapse"),
+    });
+    const row = videoBox.nextElementSibling!;
+    expect(row).toHaveClass("py-4", "items-center");
+    expect(row).toContainElement(screen.getByText("00:42:13"));
+    expect(row).toContainElement(pause);
+    expect(row).toContainElement(collapse);
+    expect(row).not.toContainElement(mascot);
+  });
+
+  it("카메라가 켜져 있는데 스트림이 없으면 영상 자리를 같은 크기의 빈 상자로 두고 카메라 배치를 지킨다", async () => {
+    const { container } = renderPopOut({
+      state: { kind: "PAUSE", trigger: "MANUAL" },
+      stopped: true,
+      cameraOn: true,
+      stream: null,
+    });
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
+    );
+    expect(container.querySelector("video")).toBeNull();
+    const mascot = container.querySelector("img")!.parentElement!;
+    expect(mascot).toHaveClass("absolute", "left-1.5", "bottom-1.5");
+    const videoBox = mascot.parentElement!;
+    expect(videoBox.firstElementChild).toHaveClass("aspect-4/3", "w-full");
+    expect(videoBox.parentElement).toHaveClass("w-80");
+    expect(videoBox.parentElement).not.toHaveClass("w-86");
+    const row = videoBox.nextElementSibling!;
+    expect(row).toHaveClass("py-4");
+    expect(row).not.toContainElement(mascot);
+    expect(row).toContainElement(
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.collapse") }),
+    );
+  });
+
+  it("카메라가 꺼져 있으면 마스코트와 시간과 두 버튼을 한 줄에 둔다", async () => {
+    const { container } = renderPopOut();
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
+    );
+    expect(container.querySelector("video")).toBeNull();
+    const mascot = container.querySelector("img")!.parentElement!;
+    const row = mascot.parentElement!;
+    expect(row).toContainElement(screen.getByText("00:42:13"));
+    expect(row).toContainElement(
+      screen.getByRole("button", { name: i18n.t("desktop:session.pause") }),
+    );
+    expect(row).toContainElement(
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.collapse") }),
+    );
+  });
+
   it("미니 모드는 시간과 집중 문구를 보이고 일시정지 버튼은 없다", () => {
     renderPopOut();
     expect(screen.getByText("00:42:13")).toHaveClass("text-white");
@@ -71,20 +164,18 @@ describe("PcPopOut", () => {
     expect(sheet.style.getPropertyValue("--mascot-cell")).toBe(String(MASCOT_CELL.silhouette));
   });
 
-  it("펼치기를 누르면 알리고 과목과 일시정지 버튼과 접기를 보인다", async () => {
+  it("펼치기를 누르면 알리고 일시정지 버튼과 접기를 보인다", async () => {
     const { props } = renderPopOut();
     await userEvent.click(
       screen.getByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
     );
     expect(props.onExpandedChange).toHaveBeenCalledWith(true);
-    expect(screen.getByText("수학")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: i18n.t("desktop:session.pause") }));
     expect(props.onTogglePause).toHaveBeenCalled();
     await userEvent.click(
       screen.getByRole("button", { name: i18n.t("desktop:session.popOut.collapse") }),
     );
     expect(props.onExpandedChange).toHaveBeenLastCalledWith(false);
-    expect(screen.queryByText("수학")).toBeNull();
   });
 
   it("일시정지 중 펼친 모드는 계속하기 버튼을 보인다", async () => {
@@ -97,15 +188,38 @@ describe("PcPopOut", () => {
     ).toBeInTheDocument();
   });
 
-  it("과목이 없으면 펼친 모드에 과목 자리를 그리지 않는다", async () => {
-    renderPopOut({ subjectName: null });
+  it("카메라가 켜져 있으면 펼친 모드 위에 거울 반전한 영상을 두고 아래에 시간과 상태 문구를 둔다", async () => {
+    const { container } = renderPopOut({ cameraOn: true, stream: fakeStream });
     await userEvent.click(
       screen.getByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
     );
-    expect(screen.queryByText("수학")).toBeNull();
+    const video = container.querySelector("video");
+    expect(video).not.toBeNull();
+    expect(video).toHaveClass("scale-x-[-1]");
+    expect(screen.getByText("00:42:13")).toHaveClass("text-2xl");
+    expect(screen.getByRole("status")).toHaveTextContent(i18n.t("desktop:session.popOut.focus"));
+  });
+
+  it("카메라가 꺼져 있으면 펼친 모드에 영상을 그리지 않는다", async () => {
+    const { container } = renderPopOut();
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
+    );
+    expect(container.querySelector("video")).toBeNull();
+    expect(screen.getByText("00:42:13")).toHaveClass("text-2xl");
+  });
+
+  it("일시정지와 접기는 같은 모양의 둥근 아이콘 버튼이다", async () => {
+    renderPopOut({ state: { kind: "PAUSE", trigger: "MANUAL" }, stopped: true });
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.expand") }),
+    );
+    const resume = screen.getByRole("button", { name: i18n.t("desktop:session.resume") });
+    expect(resume).toHaveClass("size-12", "rounded-full", "p-0");
+    expect(resume).toHaveTextContent(/^$/);
     expect(
-      screen.getByRole("button", { name: i18n.t("desktop:session.pause") }),
-    ).toBeInTheDocument();
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.collapse") }),
+    ).toHaveClass("size-12");
   });
 
   it("비집중이어도 마스코트는 실루엣이 아니라 집중 칸이다", () => {

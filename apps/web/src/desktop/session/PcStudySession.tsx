@@ -385,6 +385,23 @@ function PcSessionScreen({
   const popOut = usePopOutWindow({
     onClosed: (by, openSec) => trackSessionPopOutClosed({ openSec, by }),
   });
+  // 펼친 창 크기는 카메라 여부로 갈려서, 펼친 채 카메라가 켜지거나 꺼지면 다시 맞춘다.
+  const [popOutExpanded, setPopOutExpanded] = useState(false);
+  function resizePopOut(expanded: boolean) {
+    popOut.resize(
+      !expanded
+        ? POP_OUT_SIZE.mini
+        : cameraOn
+          ? POP_OUT_SIZE.expanded
+          : POP_OUT_SIZE.expandedNoCamera,
+    );
+  }
+  const resizePopOutForCamera = useEffectEvent(() => {
+    if (popOutExpanded) resizePopOut(true);
+  });
+  useEffect(() => {
+    resizePopOutForCamera();
+  }, [cameraOn]);
   async function togglePopOut(from: "camera" | "panel") {
     if (popOut.popOutWindow !== null) {
       popOut.close("user");
@@ -392,6 +409,8 @@ function PcSessionScreen({
     }
     // 버튼을 막아 두지만, 막히기 직전에 들어온 누름도 공부 중이 아니면 창을 열지 않는다.
     if (!studying) return;
+    // 새 창은 미니 모드로 열리므로 지난 창의 펼침 여부를 지운다.
+    setPopOutExpanded(false);
     if (await popOut.open(POP_OUT_SIZE.mini)) trackSessionPopOutOpened({ from });
   }
   // 공부가 끝나 저장·결과로 넘어가면 꺼낸 창도 거둔다. 결과는 원래 탭에 뜬다.
@@ -402,10 +421,6 @@ function PcSessionScreen({
   useEffect(() => {
     if (!studying && popOutWindow !== null) closePopOutOnSessionEnd();
   }, [studying, popOutWindow]);
-  const subjectName =
-    content.subjects.status === "success"
-      ? (content.subjects.value.find((subject) => subject.id === subjectSelection)?.name ?? null)
-      : null;
   /**
    * 타이머 패널 열기
    *
@@ -648,11 +663,14 @@ function PcSessionScreen({
           <PcPopOut
             state={sessionState}
             {...popOutClock({ cameraOn, state: sessionState, focusSec, studySec })}
-            subjectName={subjectName}
+            cameraOn={cameraOn}
+            stream={cameraStream}
+            facing={cameraFacing}
             onTogglePause={togglePause}
-            onExpandedChange={(expanded) =>
-              popOut.resize(expanded ? POP_OUT_SIZE.expanded : POP_OUT_SIZE.mini)
-            }
+            onExpandedChange={(expanded) => {
+              setPopOutExpanded(expanded);
+              resizePopOut(expanded);
+            }}
           />,
           popOut.popOutWindow.document.body,
         )}
