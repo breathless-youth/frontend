@@ -1,5 +1,5 @@
-import { act, fireEvent, renderHook, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
+import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
+import { StrictMode, type ReactNode } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,6 +11,7 @@ import i18n from "@/lib/i18n";
 import { requestSessionStart } from "@/lib/sessionStart";
 
 import { writePcSessionMarker } from "../pcSessionMarker";
+import { usePcStudying } from "../pcStudyingStore";
 import { usePcSession } from "../usePcSession";
 
 vi.mock("@/lib/sessionStart", () => ({
@@ -23,6 +24,8 @@ const camera = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("@/features/study-session/adapters/mediaStreamCamera", () => ({
   openCameraForSession: camera.open,
 }));
+const lock = vi.hoisted(() => ({ acquire: vi.fn(), release: vi.fn() }));
+vi.mock("../studyTabLock", () => ({ tryAcquireStudyLock: lock.acquire }));
 vi.mock("../loadPcStudySession", () => ({ loadPcStudySession: vi.fn(async () => ({})) }));
 const analytics = vi.hoisted(() => ({ tapped: vi.fn() }));
 vi.mock("@/lib/amplitude", async (importOriginal) => ({
@@ -44,6 +47,9 @@ function setup(pc = true) {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  lock.acquire.mockResolvedValue(lock.release);
+  // 앞 테스트의 훅은 이 파일의 afterEach가 호출 기록을 지운 뒤에 정리되며 잠금을 풀어, 그 호출이 남는다.
+  lock.release.mockClear();
 });
 afterEach(() => {
   toast.dismiss();
@@ -110,6 +116,7 @@ describe("usePcSession 시작", () => {
 
     expect(adapter.isRunning).toBe(false);
     expect(result.current.request).toBeNull();
+    expect(lock.release).toHaveBeenCalledTimes(1);
   });
 
   it("세션을 닫으면 넘긴 카메라도 닫는다", async () => {
@@ -124,6 +131,102 @@ describe("usePcSession 시작", () => {
 
     expect(result.current.request).toBeNull();
     expect(adapter.isRunning).toBe(false);
+  });
+});
+
+describe("usePcSession 탭 잠금", () => {
+  it("다른 탭이 공부 중이면 알리고 카메라도 세션도 열지 않는다", async () => {
+    writeMeasureMode("camera");
+    lock.acquire.mockResolvedValue(null);
+    const { result } = setup();
+
+    await act(() => result.current.start(null));
+
+    expect(await screen.findByText(i18n.t("desktop:session.otherTab"))).toBeInTheDocument();
+    expect(camera.open).not.toHaveBeenCalled();
+    expect(requestSessionStart).not.toHaveBeenCalled();
+    expect(result.current.request).toBeNull();
+  });
+
+  it("세션을 닫으면 잠금을 한 번 푼다", async () => {
+    writeMeasureMode("timer");
+    const { result } = setup();
+    await act(() => result.current.start(null));
+    expect(lock.release).not.toHaveBeenCalled();
+
+    act(() => result.current.end());
+
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("카메라를 열 수 없어 시작하지 못하면 잠금을 푼다", async () => {
+    writeMeasureMode("camera");
+    camera.open.mockResolvedValue(null);
+    const { result } = setup();
+
+    await act(() => result.current.start(null));
+
+    expect(result.current.request).toBeNull();
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("잠금을 기다리는 사이 홈을 떠나면 시작하지 않고 잠금을 푼다", async () => {
+    writeMeasureMode("timer");
+    let grant: (release: () => void) => void = () => {};
+    lock.acquire.mockReturnValue(new Promise((resolve) => (grant = resolve)));
+    const { result, unmount } = setup();
+
+    let started: Promise<void> = Promise.resolve();
+    act(() => {
+      started = result.current.start(null);
+    });
+    unmount();
+    await act(async () => {
+      grant(lock.release);
+      await started;
+    });
+
+    expect(requestSessionStart).not.toHaveBeenCalled();
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("공부 중에 홈을 떠나면 잠금을 푼다", async () => {
+    writeMeasureMode("timer");
+    const { result, unmount } = setup();
+    await act(() => result.current.start(null));
+
+    unmount();
+
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("usePcSession 공부 중 신호", () => {
+  it("세션이 열려 있는 동안만 공부 중으로 알린다", async () => {
+    writeMeasureMode("timer");
+    const { result } = renderHook(() => ({
+      session: usePcSession(7, true),
+      studying: usePcStudying(),
+    }));
+    expect(result.current.studying).toBe(false);
+
+    await act(() => result.current.session.start(null));
+    expect(result.current.studying).toBe(true);
+
+    act(() => result.current.session.end());
+    expect(result.current.studying).toBe(false);
+  });
+
+  it("공부 중에 홈을 떠나면 공부 중 신호를 끈다", async () => {
+    writeMeasureMode("timer");
+    const { result, unmount } = setup();
+    await act(() => result.current.start(null));
+    const studying = renderHook(() => usePcStudying());
+    expect(studying.result.current).toBe(true);
+
+    unmount();
+
+    expect(studying.result.current).toBe(false);
   });
 });
 
@@ -148,6 +251,84 @@ describe("usePcSession 이어 가기", () => {
     const { result } = setup();
 
     expect(result.current.request).toBeNull();
+  });
+
+  it("다른 탭이 공부 중이면 이어 가지 않고 알린다", async () => {
+    writePcSessionMarker(7);
+    lock.acquire.mockResolvedValue(null);
+
+    const { result } = setup();
+
+    await waitFor(() => expect(result.current.request).toBeNull());
+    expect(await screen.findByText(i18n.t("desktop:session.otherTab"))).toBeInTheDocument();
+  });
+
+  it("이어 가는 세션은 잠금을 잡고 이어 가다가 닫으면 푼다", async () => {
+    writePcSessionMarker(7);
+    const { result } = setup();
+    await waitFor(() => expect(lock.acquire).toHaveBeenCalledTimes(1));
+    await act(async () => {});
+
+    expect(result.current.request).toEqual({ key: 0, resume: true });
+    expect(lock.release).not.toHaveBeenCalled();
+
+    act(() => result.current.end());
+
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("StrictMode에서도 잠금을 한 번만 잡고 닫으면 한 번 푼다", async () => {
+    writePcSessionMarker(7);
+    // renderHook의 wrapper로 감싼 StrictMode는 이 환경에서 effect를 두 번 돌리지 않아 직접 그린다.
+    let session: ReturnType<typeof usePcSession> | undefined;
+    function Probe() {
+      session = usePcSession(7, true);
+      return null;
+    }
+    render(
+      <StrictMode>
+        <Probe />
+      </StrictMode>,
+    );
+    await waitFor(() => expect(lock.acquire).toHaveBeenCalled());
+    await act(async () => {});
+
+    expect(lock.acquire).toHaveBeenCalledTimes(1);
+    expect(session?.request).toEqual({ key: 0, resume: true });
+
+    act(() => session?.end());
+
+    expect(lock.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("잠금을 기다리는 사이 세션을 닫으면 뒤늦게 잡힌 잠금을 바로 푼다", async () => {
+    writePcSessionMarker(7);
+    let grant: (release: () => void) => void = () => {};
+    lock.acquire.mockReturnValueOnce(new Promise((resolve) => (grant = resolve)));
+    const { result } = setup();
+    await waitFor(() => expect(lock.acquire).toHaveBeenCalledTimes(1));
+
+    act(() => result.current.end());
+    await act(async () => grant(lock.release));
+
+    expect(lock.release).toHaveBeenCalledTimes(1);
+    expect(result.current.request).toBeNull();
+  });
+
+  it("닫은 뒤 새로 연 세션은 이어 가기 잠금이 뒤늦게 막혀도 닫지 않는다", async () => {
+    writePcSessionMarker(7);
+    writeMeasureMode("timer");
+    let deny: (release: null) => void = () => {};
+    lock.acquire.mockReturnValueOnce(new Promise((resolve) => (deny = resolve)));
+    const { result } = setup();
+    await waitFor(() => expect(lock.acquire).toHaveBeenCalledTimes(1));
+    act(() => result.current.end());
+    await act(() => result.current.start(null));
+
+    await act(async () => deny(null));
+
+    expect(result.current.request).toMatchObject({ key: 1, resume: false });
+    expect(screen.queryByText(i18n.t("desktop:session.otherTab"))).toBeNull();
   });
 });
 

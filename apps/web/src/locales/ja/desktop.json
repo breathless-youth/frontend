@@ -35,6 +35,7 @@
   },
   "session": {
     "cameraUnavailable": "カメラを使用できません",
+    "otherTab": "別のタブで勉強中です",
     "startTimer": "自主モードで始める",
     "pause": "一時停止",
     "resume": "再開",
