@@ -72,14 +72,12 @@
     "resume": "다시 시작",
     "exit": "공부 종료",
     "simpleModeToggle": "심플 모드 전환",
-    "subjectSelected": "과목 선택됨",
     "bar": "공부 조작"
   },
   "moreMenu": {
     "trigger": "더보기",
     "flipCamera": "카메라 전환",
     "help": "도움말 보기",
-    "shareInvite": "초대코드 공유",
     "timer": "타이머",
     "viewStudy": "공부 시간으로 보기",
     "viewFocus": "순공으로 보기",

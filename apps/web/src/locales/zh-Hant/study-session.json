@@ -72,14 +72,12 @@
     "resume": "繼續",
     "exit": "結束讀書",
     "simpleModeToggle": "切換為極簡模式",
-    "subjectSelected": "已選取科目",
     "bar": "讀書控制"
   },
   "moreMenu": {
     "trigger": "更多",
     "flipCamera": "切換相機",
     "help": "查看說明",
-    "shareInvite": "分享邀請碼",
     "timer": "計時器",
     "viewStudy": "以讀書時間顯示",
     "viewFocus": "以專注時間顯示",
