@@ -305,19 +305,17 @@ describe("공개 그룹 초대 링크", () => {
   });
 });
 
-// 예전 방의 숫자 4자리 코드는 푸시, 설치 뒤 첫 실행, 공부 중 초대 어디로 와도 앱이 이 링크로 웹을 열어서 링크만 본다.
+// 예전 방의 숫자 4자리 코드는 이제 어느 코드도 아니어서 모르는 코드로 다룬다.
 describe("숫자 4자리 초대코드", () => {
-  it("표시가 있으면 숫자 4자리 링크는 참여 화면 없이 초대코드를 뺀 주소로 그룹 탭을 열고 오류를 보이지 않는다", async () => {
+  it("표시가 있으면 숫자 4자리 링크는 모르는 코드라 참여 화면에 머물고 자동으로 보내지 않는다", async () => {
     const api = mockGroupApi("default");
     const { router } = renderGroupRoute("/social/join?groupRooms=1&code=3712");
-    expect(await screen.findByRole("tab", { name: /내 그룹/ })).toBeInTheDocument();
-    expect(router.location().pathname).toBe("/social");
-    expect(router.location().search).toBe("?groupRooms=1");
-    // 예전 참여 화면과 6자리 입력 화면은 같은 제목을 쓴다.
-    expect(screen.queryByRole("heading", { name: "초대코드로 참여" })).toBeNull();
-    expect(screen.queryByTestId("invite-code-join-page")).toBeNull();
+    expect(await screen.findByRole("textbox")).toBeInTheDocument();
+    await act(() => Promise.resolve());
+    expect(router.location().pathname).toBe("/social/join");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(api.joinGroupByCode).not.toHaveBeenCalled();
+    expect(trackGroupInviteLinkOpened).not.toHaveBeenCalled();
   });
 
   it("표시가 있으면 6자리 입력에 숫자 4자리를 쳐도 참여하기가 꺼진 채 오류를 보이지 않는다", async () => {
@@ -330,9 +328,11 @@ describe("숫자 4자리 초대코드", () => {
     expect(api.joinGroupByCode).not.toHaveBeenCalled();
   });
 
-  it("표시가 없으면 숫자 4자리 링크는 지금처럼 예전 방 참여다", async () => {
+  it("표시가 없으면 숫자 4자리 링크는 코드 없는 앱 열기 안내다", async () => {
     renderGroupRoute("/social/join?code=3712");
-    expect(await screen.findByTestId("invite-code-join-page")).toBeInTheDocument();
-    expect(screen.getByRole("textbox")).toHaveValue("3712");
+    expect(await screen.findByTestId("open-in-app-page")).toBeInTheDocument();
+    expect(screen.getByText("앱에서 초대코드를 입력해 참여할 수 있어요")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("group", { name: /초대코드/ })).toBeNull();
   });
 });

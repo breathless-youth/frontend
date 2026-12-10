@@ -84,11 +84,25 @@ describe("그룹 탭 가입·내보내짐 계측", () => {
 });
 
 describe("그룹 탭", () => {
-  it("표시가 없으면 지금 소셜 홈을 그린다", async () => {
+  it("표시가 없는 브라우저도 그룹 탭을 그린다", async () => {
+    mockGroupApi("default");
     renderGroupRoute("/social");
-    expect(await screen.findByRole("heading", { name: "소셜" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "방 만들기" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: /내 그룹/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "방 만들기" })).toBeNull();
   });
+
+  it.each(["/social/code", "/social/room/42", "/social/room/42/result"])(
+    "예전 방 주소 %s는 어느 화면으로도 보내지 않는다",
+    async (path) => {
+      mockGroupApi("default");
+      const { router } = renderGroupRoute(path);
+      await act(async () => {
+        await vi.dynamicImportSettled();
+      });
+      expect(router.location().pathname).toBe(path);
+      expect(screen.queryByRole("button", { name: "방 만들기" })).toBeNull();
+    },
+  );
 
   it("내 그룹 카드와 탭 숫자, 신청 중 띠를 서버 값으로 그린다", async () => {
     mockGroupApi("default");

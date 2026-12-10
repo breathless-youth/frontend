@@ -4,8 +4,8 @@ import { parseInviteParam } from "../inviteParam";
 
 describe("parseInviteParam", () => {
   it.each([
-    ["3712", { kind: "room", code: "3712" }],
-    ["0712", { kind: "room", code: "0712" }],
+    ["3712", null],
+    ["0712", null],
     ["k7m2pq", { kind: "group", code: "K7M2PQ" }],
     ["123456", { kind: "group", code: "123456" }],
     ["12345", null],
@@ -15,8 +15,11 @@ describe("parseInviteParam", () => {
   });
 
   it("링크 끝에 붙은 공백이나 문장 부호는 빼고 본다", () => {
-    expect(parseInviteParam("3712.")).toEqual({ kind: "room", code: "3712" });
     expect(parseInviteParam(" K7Q2MX ")).toEqual({ kind: "group", code: "K7Q2MX" });
+  });
+
+  it("숫자 4자리는 예전 방 코드였지만 이제 어느 코드도 아니다", () => {
+    expect(parseInviteParam("3712.")).toBeNull();
   });
 
   it("빈 코드와 영문이 섞인 4자리는 어느 코드도 아니다", () => {
