@@ -48,6 +48,7 @@ import {
   trackStudySessionExitCancelled,
   trackStudySessionExitRequested,
 } from "@/lib/amplitude";
+import { useBackDismiss } from "@/lib/backDismiss";
 import { haptic } from "@/lib/haptics";
 import { queryClient } from "@/lib/queryClient";
 import { statsKeys } from "@/lib/statsQueries";
@@ -424,6 +425,28 @@ function PcSessionScreen({
     setExitOpen(false);
     void endAndSubmit(MANUAL_END_REASON);
   }
+  // 공부 중이거나 저장하는 동안 탭을 닫으면 기록이 끊겨 브라우저의 확인 창을 띄운다.
+  const guarding = studying || phase.name === "submitting";
+  useEffect(() => {
+    if (!guarding) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      // 예전 브라우저는 이 값이 있어야 확인 창을 띄운다.
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [guarding]);
+  // 뒤로 가기는 홈을 떠나지 않고 종료 확인 창을 열고, 창이 열려 있으면 창만 닫는다.
+  // 쓴 항목은 번갈아 드는 다른 쪽이 다시 쌓아, 종료 버튼으로 창을 여닫을 때는 기록을 건드리지 않는다.
+  const [backPresses, setBackPresses] = useState(0);
+  const onBack = () => {
+    setBackPresses((count) => count + 1);
+    if (exitOpen) cancelExit();
+    else requestExit();
+  };
+  useBackDismiss(studying && backPresses % 2 === 0, onBack);
+  useBackDismiss(studying && backPresses % 2 === 1, onBack);
 
   return (
     <>
