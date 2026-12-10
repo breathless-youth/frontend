@@ -426,7 +426,7 @@ export function useStudyRoomSession(userId: number | null, options: StudyRoomSes
   /**
    * 가려져도 측정을 이어 가는 세션이 숨은 뒤 보고를 이미 보냈는지
    *
-   * 숨김과 pagehide가 잇달아 와도 keepalive 보고는 한 번만 보낸다.
+   * 숨김과 pagehide가 잇달아 와도 숨김 보고는 한 번만 보내고, 닫히는 순간의 보고는 pagehide 리스너가 따로 보낸다.
    * 숨긴 동안에도 30초 보고는 이어 가야 해서 주기 보고를 멈추는 awayRef와 따로 둔다.
    */
   const hiddenReportedRef = useRef(false);
@@ -1333,6 +1333,14 @@ export function useStudyRoomSession(userId: number | null, options: StudyRoomSes
     source,
     systemPause,
   ]);
+
+  // 숨긴 채 닫으면 숨김 때 한 번만 보낸 보고가 마지막이 되어, 닫히는 순간의 값을 한 번 더 보낸다.
+  useEffect(() => {
+    if (!keepMeasuringWhenHidden || phase.name !== "studying") return;
+    const flush = () => requestSnapshotRef.current?.({ keepalive: true });
+    window.addEventListener("pagehide", flush);
+    return () => window.removeEventListener("pagehide", flush);
+  }, [keepMeasuringWhenHidden, phase.name]);
 
   /**
    * 일시정지 자동 종료 감시 — **감시자는 이것 하나뿐이다**(S3-8).

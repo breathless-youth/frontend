@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { Toaster } from "@/components/ui/sonner";
 import { PcShell } from "@/desktop/PcShell";
+import { setPcStudying } from "@/desktop/session/pcStudyingStore";
 import type * as amplitude from "@/lib/amplitude";
 import type * as tokenSourceModule from "@/lib/auth/tokenSource";
 import i18n from "@/lib/i18n";
@@ -256,6 +257,47 @@ describe("PcShell 탭", () => {
 });
 
 describe("PcShell 프로필 메뉴", () => {
+  afterEach(() => act(() => setPcStudying(false)));
+
+  it("공부 중에는 홈을 떠나는 내 정보를 비활성으로 두고 눌러도 이동하지 않는다", async () => {
+    setPcStudying(true);
+    renderShell();
+
+    const menu = await openProfileMenu();
+    const myAccount = within(menu).getByRole("menuitem", { name: /내 정보/ });
+    expect(myAccount).toHaveAttribute("aria-disabled", "true");
+
+    await userEvent.click(myAccount);
+
+    expect(screen.getByTestId("where")).toHaveTextContent("/home");
+  });
+
+  it("공부가 끝나면 내 정보를 다시 누를 수 있다", async () => {
+    setPcStudying(true);
+    renderShell();
+    act(() => setPcStudying(false));
+
+    const menu = await openProfileMenu();
+
+    expect(within(menu).getByRole("menuitem", { name: /내 정보/ })).not.toHaveAttribute(
+      "aria-disabled",
+    );
+  });
+
+  it("공부 중에는 브라우저 회원의 로그아웃을 비활성으로 둔다", async () => {
+    setPcStudying(true);
+    signIn("KAKAO");
+    renderShell();
+
+    const menu = await openProfileMenu();
+    await within(menu).findByText("열공곰");
+
+    expect(within(menu).getByRole("menuitem", { name: "로그아웃" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
   it("앱에서 소셜 로그인한 사람에게는 닉네임을 보이고 로그인·로그아웃은 두지 않는다", async () => {
     inApp();
     signIn("KAKAO");

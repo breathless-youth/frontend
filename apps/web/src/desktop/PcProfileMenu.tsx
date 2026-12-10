@@ -21,6 +21,8 @@ import { profileQuery } from "@/lib/profileQueries";
 import { showToast } from "@/lib/toast";
 import { legacyQuery, useUserId } from "@/lib/userId";
 
+import { usePcStudying } from "./session/pcStudyingStore";
+
 const ITEM_CLASS = "min-h-11 gap-2.5 rounded-sm px-2.5 text-sm text-foreground";
 
 /**
@@ -30,11 +32,13 @@ const ITEM_CLASS = "min-h-11 gap-2.5 rounded-sm px-2.5 text-sm text-foreground";
  * 신원이 없거나 프로필을 받지 못하면 비회원으로 보고 기본 아바타를 보인다.
  * 앱에서는 비회원에게 로그인을 보이고, 회원의 로그아웃은 설정 화면에서 앱이 맡는다.
  * 브라우저에는 아직 소셜 로그인이 없어 로그인을 숨기고, 회원에게는 쿠키 기반 로그아웃을 보인다.
+ * 홈을 떠나거나 계정을 바꾸면 공부가 끝나서 공부 중에는 그런 항목을 비활성으로 둔다.
  */
 export function PcProfileMenu() {
   const { t } = useTranslation("desktop");
   const navigate = useNavigate();
   const userId = useUserId();
+  const studying = usePcStudying();
   const profile = useQuery({ ...profileQuery(userId ?? 0), enabled: userId !== null });
 
   const go = (pathname: string) => navigate({ pathname, search: legacyQuery("") });
@@ -80,17 +84,29 @@ export function PcProfileMenu() {
             <DropdownMenuSeparator className="m-0" />
           </>
         ) : null}
-        <DropdownMenuItem className={ITEM_CLASS} onSelect={() => go("/settings")}>
+        <DropdownMenuItem
+          className={ITEM_CLASS}
+          disabled={studying}
+          onSelect={() => go("/settings")}
+        >
           <span className="flex-1">{t("profileMenu.myAccount")}</span>
           <ChevronRight aria-hidden="true" className="size-4 text-text-tertiary" />
         </DropdownMenuItem>
         {inBrowser && isMember ? (
-          <DropdownMenuItem className={ITEM_CLASS} onSelect={() => void logout()}>
+          <DropdownMenuItem
+            className={ITEM_CLASS}
+            disabled={studying}
+            onSelect={() => void logout()}
+          >
             {t("profileMenu.logout")}
           </DropdownMenuItem>
         ) : null}
         {inBrowser || isMember ? null : (
-          <DropdownMenuItem className={ITEM_CLASS} onSelect={() => go("/settings/login")}>
+          <DropdownMenuItem
+            className={ITEM_CLASS}
+            disabled={studying}
+            onSelect={() => go("/settings/login")}
+          >
             {t("profileMenu.login")}
           </DropdownMenuItem>
         )}

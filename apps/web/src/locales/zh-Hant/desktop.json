@@ -35,6 +35,7 @@
   },
   "session": {
     "cameraUnavailable": "無法使用相機",
+    "otherTab": "你正在其他分頁讀書",
     "startTimer": "以自主模式開始",
     "pause": "暫停",
     "resume": "繼續",

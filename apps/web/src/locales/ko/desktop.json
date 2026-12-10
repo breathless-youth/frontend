@@ -35,6 +35,7 @@
   },
   "session": {
     "cameraUnavailable": "카메라를 쓸 수 없어요",
+    "otherTab": "다른 탭에서 공부 중이에요",
     "startTimer": "자율 모드로 시작",
     "pause": "일시정지",
     "resume": "계속하기",

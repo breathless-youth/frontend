@@ -35,6 +35,7 @@
   },
   "session": {
     "cameraUnavailable": "Can't use the camera",
+    "otherTab": "You're already studying in another tab",
     "startTimer": "Start in Self-guided Mode",
     "pause": "Pause",
     "resume": "Resume",

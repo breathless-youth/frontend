@@ -372,7 +372,7 @@ describe("useStudyRoomSession 관리 모드 화면 가려짐", () => {
     expect(result.current.sessionState).toEqual({ kind: "FOCUS" });
   });
 
-  it("가려져도 측정을 이어 가는 세션은 숨김과 pagehide가 잇달아 와도 keepalive 보고가 한 번이다", async () => {
+  it("가려져도 측정을 이어 가는 세션은 숨김 보고는 한 번만 보내고 pagehide에서 한 번 더 보낸다", async () => {
     setup({
       source: "MEASURED",
       keepMeasuringWhenHidden: true,
@@ -387,7 +387,8 @@ describe("useStudyRoomSession 관리 모드 화면 가려짐", () => {
       });
       await advance(1);
 
-      expect(requests("PUT").filter(({ init }) => init.keepalive === true)).toHaveLength(1);
+      // 숨긴 채 닫으면 숨김 보고가 마지막이 되어 닫히는 순간의 값을 한 번 더 싣는다.
+      expect(requests("PUT").filter(({ init }) => init.keepalive === true)).toHaveLength(2);
     } finally {
       visibility.mockRestore();
     }

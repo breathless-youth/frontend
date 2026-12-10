@@ -332,6 +332,110 @@ describe("PcStudySession 공부 중 패널", () => {
   });
 });
 
+describe("PcStudySession 떠나기 방지", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "");
+  });
+
+  function leave() {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event;
+  }
+
+  it("공부 중에 탭을 닫거나 새로고침하면 브라우저가 확인을 묻는다", () => {
+    renderSession();
+
+    expect(leave().defaultPrevented).toBe(true);
+  });
+
+  it("카운트다운 중에는 쌓인 기록이 없어 묻지 않는다", () => {
+    writeMeasureMode("camera");
+    markSessionGuideSeen(7);
+    setSessionCountdownSecondsForTest(3);
+    try {
+      renderSession({ key: 1, resume: false, camera: createMockCameraAdapter() });
+
+      expect(screen.getByRole("button", { name: i18n.t("desktop:session.pause") })).toBeDisabled();
+      expect(leave().defaultPrevented).toBe(false);
+    } finally {
+      setSessionCountdownSecondsForTest(0);
+    }
+  });
+
+  it("끝내고 저장하는 동안에도 탭을 닫으면 브라우저가 확인을 묻는다", async () => {
+    vi.mocked(submitStudySession).mockReturnValue(new Promise(() => {}));
+    renderSession();
+
+    await userEvent.click(screen.getByRole("button", { name: i18n.t("desktop:session.exit") }));
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("study-session:exitConfirm.confirm") }),
+    );
+    await waitFor(() => expect(submitStudySession).toHaveBeenCalledTimes(1));
+
+    expect(leave().defaultPrevented).toBe(true);
+  });
+
+  const exitDialog = () =>
+    screen.queryByRole("alertdialog", { name: i18n.t("study-session:exitConfirm.title") });
+
+  it("공부 중에 뒤로 가기를 하면 홈에 남은 채 종료 확인 창을 연다", async () => {
+    renderSession();
+
+    window.history.back();
+
+    await waitFor(() => expect(exitDialog()).toBeInTheDocument());
+    // 확인 창이 뒤 화면을 접근성 트리에서 빼서 숨은 요소까지 찾는다.
+    expect(
+      screen.getByRole("button", { name: i18n.t("desktop:session.pause"), hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  it("확인 창이 열린 채 뒤로 가기를 하면 창만 닫고 끝내지 않는다", async () => {
+    renderSession();
+    window.history.back();
+    await waitFor(() => expect(exitDialog()).toBeInTheDocument());
+
+    window.history.back();
+
+    await waitFor(() => expect(exitDialog()).not.toBeInTheDocument());
+    expect(submitStudySession).not.toHaveBeenCalled();
+    // 다시 막아 두어 한 번 더 뒤로 가기를 해도 홈에 남는다.
+    window.history.back();
+    await waitFor(() => expect(exitDialog()).toBeInTheDocument());
+  });
+
+  it("종료 버튼으로 확인 창을 열고 닫아도 기록을 더 쌓지 않는다", async () => {
+    renderSession();
+    const entries = window.history.length;
+    const exit = screen.getByRole("button", { name: i18n.t("desktop:session.exit") });
+
+    await userEvent.click(exit);
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("study-session:exitConfirm.cancel") }),
+    );
+    await waitFor(() => expect(exit).toHaveFocus());
+
+    // 남은 항목이 있으면 뒤로 가기가 그 항목을 건너뛰는 사이 다시 쌓는 항목과 엇갈린다.
+    expect(window.history.length).toBe(entries);
+  });
+
+  it("종료 버튼으로 끝내면 막아 둔 항목을 걷어 다음 뒤로 가기가 헛돌지 않는다", async () => {
+    vi.mocked(submitStudySession).mockResolvedValue([]);
+    renderSession();
+    const guard = window.history.state as unknown;
+
+    await userEvent.click(screen.getByRole("button", { name: i18n.t("desktop:session.exit") }));
+    await userEvent.click(
+      screen.getByRole("button", { name: i18n.t("study-session:exitConfirm.confirm") }),
+    );
+
+    await waitFor(() => expect(submitStudySession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(window.history.state).not.toBe(guard));
+    expect(window.history.state).toBeNull();
+  });
+});
+
 describe("PcStudySession 카메라 창", () => {
   beforeEach(() => {
     writeMeasureMode("camera");
@@ -380,6 +484,38 @@ describe("PcStudySession 카메라 창", () => {
       expect(
         screen.getByRole("button", { name: i18n.t("desktop:session.pause") }),
       ).toBeInTheDocument();
+    } finally {
+      visibility.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("숨긴 채 탭을 닫으면 닫는 순간의 진행을 keepalive로 한 번 더 보고한다", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve([]),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const keepaliveReports = () =>
+      fetchMock.mock.calls.filter(
+        ([, init]) =>
+          (init as RequestInit | undefined)?.method === "PUT" &&
+          (init as RequestInit).keepalive === true,
+      );
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    try {
+      renderSession({ key: 1, resume: false, camera: createMockCameraAdapter() });
+      act(() => {
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      await waitFor(() => expect(keepaliveReports()).toHaveLength(1));
+
+      act(() => {
+        window.dispatchEvent(new Event("pagehide"));
+      });
+
+      await waitFor(() => expect(keepaliveReports()).toHaveLength(2));
     } finally {
       visibility.mockRestore();
       vi.unstubAllGlobals();
