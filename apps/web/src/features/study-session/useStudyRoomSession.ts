@@ -103,7 +103,7 @@ import {
   materializeSubjectSegments,
   selectSubjectSegment,
 } from "./subjectSegments";
-import { AWAY_LIMIT_MS, DEFAULT_SESSION_TUNING } from "./sessionTuning";
+import { AWAY_LIMIT_MS, DEFAULT_SESSION_TUNING, SLEEP_GAP_MS } from "./sessionTuning";
 import { submitErrorMessage } from "./submitErrorMessage";
 import { submitStudySession } from "./submitStudySession";
 import type { PausedSnapshot } from "./usePauseAutoEnd";
@@ -458,6 +458,8 @@ export function useStudyRoomSession(userId: number | null, options: StudyRoomSes
   const detectionRef = useRef<DetectionState>(createDetectionState(initial.startedAtMs));
   /** 직전 tick이 일시정지·휴식이었는가. 공부로 돌아온 첫 tick에서 판정을 처음부터 다시 센다. */
   const wasHeldRef = useRef(false);
+  /** `pause`가 감지 tick보다 아래에 선언돼 tick 안에서는 이 ref로 부른다. */
+  const pauseRef = useRef<((trigger?: PauseTrigger, atMs?: number) => void) | null>(null);
 
   /** 서버에서 받아 온 누적값 위에 지금 타임라인이 잰 값을 얹는다. */
   const withBase = useCallback(
@@ -804,8 +806,20 @@ export function useStudyRoomSession(userId: number | null, options: StudyRoomSes
     if (phase.name !== "studying") {
       return;
     }
+    const sleepGapEnabled = keepMeasuringWhenHidden && source !== "TIMER";
+    let lastTickMs = Date.now();
     const timer = setInterval(() => {
       const nowMs = Date.now();
+      // 덮개를 닫아 잠든 동안은 프레임이 오지 않아 마지막 상태가 그대로 쌓이므로, 깨어나면 잠든 시점부터 멈춘다.
+      // 감지 판정보다 먼저 멈추지 않으면 유예 중이던 비집중이 깨어난 시각에 확정되어 공백이 집중으로 남는다.
+      if (sleepGapEnabled && nowMs - lastTickMs > SLEEP_GAP_MS) {
+        const wasHeld = isSessionHeld(currentState(timelineRef.current));
+        pauseRef.current?.("BACKGROUND", lastTickMs);
+        if (!wasHeld) {
+          requestSnapshotRef.current?.({ immediate: true });
+        }
+      }
+      lastTickMs = nowMs;
       const held = currentState(timelineRef.current).kind === "PAUSE";
       if (!held && wasHeldRef.current) {
         detectionRef.current = restartDetection(signalsRef.current, nowMs);
@@ -831,7 +845,15 @@ export function useStudyRoomSession(userId: number | null, options: StudyRoomSes
       refreshDisplay(nowMs);
     }, tickMs);
     return () => clearInterval(timer);
-  }, [applyState, detectionParams, phase.name, refreshDisplay, tickMs]);
+  }, [
+    applyState,
+    detectionParams,
+    keepMeasuringWhenHidden,
+    phase.name,
+    refreshDisplay,
+    source,
+    tickMs,
+  ]);
 
   // studying에 들어서면 바로, 그 뒤 30초마다, 과목을 선택하면 즉시 진행 스냅샷을 서버에 보고한다.
   // 강제종료로 최종 제출이 안 와도 서버가 마지막 스냅샷으로 세션을 자동 확정한다.
@@ -934,11 +956,11 @@ export function useStudyRoomSession(userId: number | null, options: StudyRoomSes
    * 휴식 중 앱을 떠나면 휴식 구간을 끊어 뒤따르는 일시정지가 따로 한 건이 되게 한다.
    */
   const pause = useCallback(
-    (trigger: PauseTrigger = "MANUAL") => {
+    (trigger: PauseTrigger = "MANUAL", atMs?: number) => {
       if (counting || isSessionHeld(currentState(timelineRef.current))) {
         return;
       }
-      applyState(pauseState(trigger));
+      applyState(pauseState(trigger), atMs);
       // 닫힌 타임라인(세션 종료 뒤)에는 전이가 적용되지 않는다 — 실제로 멈췄을 때만 찍는다.
       if (isSessionHeld(currentState(timelineRef.current))) {
         trackStudySessionPaused(trigger, roomType);
@@ -946,6 +968,9 @@ export function useStudyRoomSession(userId: number | null, options: StudyRoomSes
     },
     [applyState, counting, roomType],
   );
+  useLayoutEffect(() => {
+    pauseRef.current = pause;
+  });
 
   /**
    * 사용자가 건 일시정지를 닫을 수 있는 전이
@@ -1254,6 +1279,7 @@ export function useStudyRoomSession(userId: number | null, options: StudyRoomSes
    *
    * 관리 모드는 앱 밖에서 잴 수 없어 수동 일시정지와 같은 pause("BACKGROUND") 통로로 멈춘다.
    * 가려져도 카메라가 계속 측정하는 PC 브라우저의 관리 모드는 멈추지 않고 그 순간의 진행만 보고한다.
+   * 가려져도 멈추지 않는 PC 관리 모드는 대신 감지 tick이 절전 공백을 잡아 잠든 시점부터 멈춘다.
    * 자율 모드는 카메라를 쓰지 않아 앱 밖 시간도 공부 시간이고, 나간 시각만 적어 2시간 상한을 잰다.
    * 자율 모드라도 직접 멈췄거나 휴식 중이면 관리 모드와 같게 멈추고 2시간 상한 대신 일시정지 자동 종료를 따른다.
    * 자율 모드는 멈춘 상태로 나가도 그 상태를 한 번 보고해서 다시 열 때 일시정지 중이던 기록으로 읽힌다.
