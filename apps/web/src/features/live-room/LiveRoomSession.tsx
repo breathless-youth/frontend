@@ -10,7 +10,6 @@ import {
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen } from "lucide-react";
 
 import { sessionStateColors } from "@focusmakers/design-tokens";
 import type { IceServer, ProfileResponse, RoomMember, SubjectResponse } from "@focusmakers/types";
@@ -45,8 +44,6 @@ import {
 } from "@/features/live-room/components/RoomControlBar";
 import { RoomDebugOverlay } from "@/features/live-room/components/RoomDebugOverlay";
 import { RoomGrid } from "@/features/live-room/components/RoomGrid";
-import { RoomSubjectPill } from "@/features/live-room/components/RoomSubjectPill";
-import { RoomTimeText } from "@/features/live-room/components/RoomTimeText";
 import type { CreatePeerConnection } from "@/features/live-room/peerMesh";
 import { orderedMembers, roomMembersReducer } from "@/features/live-room/roomMembersReducer";
 import { usePeerMesh } from "@/features/live-room/usePeerMesh";
@@ -60,7 +57,6 @@ import {
   resolveLiveRoomDoneNavigation,
 } from "@/features/live-room/liveRoomEndNavigation";
 import { SessionConfirmDialog } from "@/features/study-session/components/SessionConfirmDialog";
-import { SessionMoreMenu } from "@/features/study-session/components/SessionMoreMenu";
 import { SessionPage } from "@/features/study-session/components/SessionPage";
 import { SessionSubjectPanel as SubjectPanel } from "@/features/study-session/components/SessionSubjectPanel";
 import { plannerCompletedTaskIds } from "@/features/study-session/plannerCompletedTasks";
@@ -72,7 +68,6 @@ import {
   SessionPageHeaderTime,
   SessionPageTimer,
 } from "@/features/study-session/components/SessionTimer";
-import { SESSION_SYMBOL_SCALE } from "@/features/study-session/components/controlButtonVariants";
 import { resolveDevDetectorOverride } from "@/features/study-session/devMockDetector";
 import {
   MIN_RECORDED_FOCUS_SEC,
@@ -83,18 +78,16 @@ import { sessionSurfaceStyle } from "@/features/study-session/sessionTheme";
 import { GROUP_ROOM_SESSION_TUNING } from "@/features/study-session/sessionTuning";
 import type { RestoredSession } from "@/features/study-session/restoreActiveSession";
 import type { SubjectSelection } from "@/features/study-session/subjectSegments";
-import { deriveSubjectTotals, liveSubjectTime } from "@/features/study-session/subjectSegments";
+import { deriveSubjectTotals } from "@/features/study-session/subjectSegments";
 import { loadSessionSubjects } from "@/features/study-session/loadSessionSubjects";
 import { useSessionOrientationAnalytics } from "@/features/study-session/useSessionOrientationAnalytics";
 import { useStudyRoomSession } from "@/features/study-session/useStudyRoomSession";
 import { useLandscapeLayout } from "@/features/study-session/useLandscapeLayout";
 import { useSubjects } from "@/features/study-session/useSubjects";
 import { useTrackedVisionDetector } from "@/features/study-session/useVisionReadyTracking";
-import { shareInvite } from "@/features/social-room/shareInvite";
 import { markSocialRoomNotice } from "@/features/social-room/socialRoomNotice";
 import {
   trackGroupRoomReported,
-  trackInviteShared,
   trackSocialRoomCameraOnDismissed,
   trackSocialRoomCameraToggled,
   trackSocialRoomExited,
@@ -106,9 +99,7 @@ import {
   trackSubjectSheetOpened,
 } from "@/lib/amplitude";
 import { haptic } from "@/lib/haptics";
-import { trackMetaInviteShared } from "@/lib/metaAppEvents";
 import { useNativeBackGestureLock, useNativeBackLock } from "@/lib/nativeBackGesture";
-import { useNativeControl } from "@/lib/nativeControls";
 import { kickGroupMember, reportGroupMember } from "@/lib/groupRoomApi";
 import {
   GROUP_MUTATION_OPTIONS,
@@ -128,7 +119,7 @@ import { whenIdle } from "@/lib/whenIdle";
 import { FACE_MASK_EMOJIS } from "./faceMaskSettings";
 import { GROUP_ROOM_ANALYTICS_MASK } from "./groupRoomAnalyticsMask";
 import type { CreateChannel } from "./liveRoomEntryState";
-import type { LiveRoomKind, RoomSeat } from "./roomKind";
+import type { LiveRoomKind } from "./roomKind";
 import { leaveRoomSeat, liveRoomHomePath, liveRoomResultPath, renewRoomSeat } from "./roomKind";
 import { micHeld, roomSessionFlags, visionPreview } from "./roomSessionFlags";
 import { useBackgroundGraceWatch } from "./useBackgroundGraceWatch";
@@ -173,12 +164,11 @@ export function LiveRoomSession({
   const location = useLocation();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
-  const groupId = room.kind === "group" ? room.groupId : null;
+  const groupId = room.groupId;
   // 내보내짐 안내의 그룹 이름은 그룹 홈 캐시에서 읽는다.
-  // 그룹 홈 화면과 달리 공부방에 있는 동안에는 주기 조회와 포커스 조회를 끄고, 초대코드 방은 받지 않는다.
+  // 그룹 홈 화면과 달리 공부방에 있는 동안에는 주기 조회와 포커스 조회를 끈다.
   const groupHome = useQuery({
-    ...groupHomeQuery(userId, groupId ?? 0),
-    enabled: groupId !== null,
+    ...groupHomeQuery(userId, groupId),
     refetchInterval: false,
     refetchOnWindowFocus: false,
   });
@@ -269,8 +259,8 @@ export function LiveRoomSession({
       hasTokenSource()
         ? plannerCompletedTaskIds(sessionQueryClient, userId, startedAtMs)
         : completedTaskIdsSince(subjectsListRef.current, startedAtMs),
-    // 그룹 공부방은 일시정지 1시간에 나가고 초대코드 방은 싱글룸과 같은 20분이다.
-    tuning: room.kind === "group" ? GROUP_ROOM_SESSION_TUNING : undefined,
+    // 그룹 공부방은 일시정지 1시간에 나간다.
+    tuning: GROUP_ROOM_SESSION_TUNING,
   });
   useLayoutEffect(() => {
     focusFeatureUsage.bindSession(userId, startedAtMs);
@@ -319,7 +309,6 @@ export function LiveRoomSession({
   // 페이지를 닫은 뒤 포커스를 돌려줄 자리다.
   // Radix 는 Trigger 를 쓸 때만 스스로 되돌린다.
   const ambientButtonRef = useRef<HTMLButtonElement>(null);
-  const subjectButtonRef = useRef<HTMLButtonElement>(null);
   // 과목 페이지를 연 요소와 연 시각이다.
   // 닫을 때 포커스를 돌려주고 열려 있던 시간을 계측한다.
   const subjectOpenerRef = useRef<HTMLElement | null>(null);
@@ -388,10 +377,7 @@ export function LiveRoomSession({
   }, [channel, endAndSubmit]);
   const renewSeat = useCallback(() => renewRoomSeat(room), [room]);
   // 다른 방에 잡힌 자리는 이 세션이 쓰지 못하므로 바로 비운다.
-  const leaveMovedSeat = useCallback(
-    (seat: RoomSeat) => void leaveRoomSeat(room, seat.roomId).catch(() => undefined),
-    [room],
-  );
+  const leaveMovedSeat = useCallback(() => void leaveRoomSeat(room).catch(() => undefined), [room]);
   const requestRejoin = useRoomRejoin({
     channel,
     roomId,
@@ -450,7 +436,7 @@ export function LiveRoomSession({
     iceServers,
     cameraStream: faceMask.sendStream,
     trackEnabled: flags.trackEnabled,
-    audio: room.kind === "group",
+    audio: true,
     createPeerConnection,
     onEvent: onDebugEvent,
   });
@@ -464,9 +450,8 @@ export function LiveRoomSession({
       ),
     [members, userId],
   );
-  // 소리는 그룹 공부방에서만 오간다.
   const audio = useRoomAudio({
-    enabled: room.kind === "group",
+    enabled: true,
     mesh,
     held: micHeld(appHidden, phase.name),
     micOnUserIds,
@@ -516,7 +501,7 @@ export function LiveRoomSession({
    * 그사이 그룹을 떠났거나 내보내진 멤버는 다시 보내도 같은 답이라 멤버 관리 화면처럼 안내 없이 신고 화면만 닫는다.
    */
   function submitReport(reason: string) {
-    if (reportTarget === null || groupId === null || report.isPending) {
+    if (reportTarget === null || report.isPending) {
       return;
     }
     const target = reportTarget;
@@ -559,7 +544,7 @@ export function LiveRoomSession({
    * 그사이 그룹을 떠났거나 이미 내보낸 멤버는 다시 보내도 같은 답이라 멤버 관리 화면처럼 안내 없이 창만 닫는다.
    */
   function confirmKick() {
-    if (kickTarget === null || groupId === null || kick.isPending) {
+    if (kickTarget === null || kick.isPending) {
       return;
     }
     const target = kickTarget;
@@ -625,22 +610,19 @@ export function LiveRoomSession({
   const timerSheetLandscape = useLandscapeLayout(timerSheet.open);
   // 타이머 시트는 따로 받아서 처음 누를 때 기다리지 않게 한가한 때 미리 받는다.
   useEffect(() => {
-    if (room.kind === "group") {
-      whenIdle(preloadRoomTimerSheet);
-    }
-  }, [room.kind]);
+    whenIdle(preloadRoomTimerSheet);
+  }, []);
   // 결과 화면은 이 문서에서 웹 라우터 이동으로 열려 같은 캐시를 쓴다. 그 화면이 그릴 내 마스코트 모습을 미리 받는다.
   const prefetchMascotLook = useMascotLookPrefetch(queryClient, userId);
 
   // 서버에 알리는 카메라 상태 — 사용자 의도(cameraWanted)를 함께 본다. 끄고 입장의
   // 첫 렌더는 pause가 effect로 적용되기 전이라, paused만 보면 켜짐이 먼저 새 나간다.
-  // 마이크와 휴식은 그룹 공부방만 보내고 초대코드 방은 지금처럼 보내지 않는다.
   useRoomStatePublisher(channel, {
     sessionState,
     focusSec,
     cameraOn: cameraWanted && cameraOn,
-    micOn: room.kind === "group" ? audio.micOn : undefined,
-    onBreak: room.kind === "group" ? flags.onBreak : undefined,
+    micOn: audio.micOn,
+    onBreak: flags.onBreak,
     myUserId: userId,
   });
 
@@ -717,7 +699,6 @@ export function LiveRoomSession({
       visionDetector.stop();
     }
   }, [detectionEnabled, previewDetection, detector, visionDetector]);
-  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const { selfSurfaceRef, previewAspect, measurePreviewAspect } =
     useCameraPreviewAspect(cameraDialogOpen);
   const leavingRef = useRef(false);
@@ -726,7 +707,7 @@ export function LiveRoomSession({
 
   // 순공이 0초면 기록에 남지 않는다. 저장을 약속하면 화면이 거짓말이 된다(종료 확인 창의
   // 순공 없음 문구와 같은 원칙). 제출은 그래도 한다.
-  // 두 번째 문장은 줄을 바꿔 보여준다(2026-08-26 실기기 확인 피드백). 문구는 소셜 홈이 띄운다.
+  // 두 번째 문장은 줄을 바꿔 보여준다(2026-08-26 실기기 확인 피드백). 문구는 그룹 홈이 띄운다.
   const graceEndNotice = useCallback(
     (submitted: boolean) =>
       focusSec < MIN_RECORDED_FOCUS_SEC
@@ -750,23 +731,17 @@ export function LiveRoomSession({
   );
 
   // 제출 성공 → 퇴장 알림은 응답을 기다리지 않는다. 백그라운드 자동 종료(유예 만료)는
-  // 제출이 실패해도 내보낸다. 서버가 마지막 진행 스냅샷으로 세션을 확정한다. 안내는 도착지(소셜
-  // 홈)가 띄우므로 sessionStorage 1회성 플래그로 넘긴다. 실패 이탈은 leaveRoom을
+  // 제출이 실패해도 내보낸다. 서버가 마지막 진행 스냅샷으로 세션을 확정한다. 안내는 도착지(그룹
+  // 홈)가 띄우므로 sessionStorage 1회성 플래그로 넘긴다. 실패 이탈은 나가기 API를
   // 부르지 않는다 — 유예가 끝났으면 서버가 이미 자리를 회수했다.
-  // 그룹 공부방은 그 그룹의 그룹 홈으로 돌아가고 나가기는 그룹 공부방 나가기 API로 한다.
   useEffect(() => {
     if (leavingRef.current) {
       return;
     }
     const homePath = liveRoomHomePath(room);
-    // 그룹 공부방은 소셜 탭 웹뷰 안에서 그룹 홈으로 돌아가 도착한 화면이 바로 안내를 띄워야 해서 앱 전환 표시를 싣지 않는다.
+    // 소셜 탭 웹뷰 안에서 그룹 홈으로 돌아가 도착한 화면이 바로 안내를 띄워야 해서 앱 전환 표시를 싣지 않는다.
     const goHome = () =>
-      navigate(
-        { pathname: homePath, search: location.search },
-        room.kind === "invite"
-          ? { replace: true, state: { noticeHandoff: true } }
-          : { replace: true },
-      );
+      navigate({ pathname: homePath, search: location.search }, { replace: true });
     // 내보내지면 서버가 이미 공부방에서 나를 빼서 나가기 API를 부르지 않고 결과 화면도 건너뛴다.
     // 그룹 탭도 같은 웹뷰 안이라 앱 전환 표시 없이 가서 도착한 그룹 탭이 안내를 띄운다.
     if (kicked && (phase.name === "done" || phase.name === "error")) {
@@ -776,10 +751,8 @@ export function LiveRoomSession({
         message: kickedNotice(groupName),
       });
       // 그룹 탭이 내 그룹을 다시 받는 동안 내보내진 그룹 카드가 남지 않게 받아 둔 목록과 그 그룹의 조회에서 뺀다.
-      if (room.kind === "group") {
-        dropFromMyGroups(queryClient, userId, room.groupId);
-        forgetGroup(queryClient, userId, room.groupId);
-      }
+      dropFromMyGroups(queryClient, userId, room.groupId);
+      forgetGroup(queryClient, userId, room.groupId);
       void invalidateGroupMembership(queryClient, userId);
       navigate({ pathname: "/social", search: location.search }, { replace: true });
       return;
@@ -797,8 +770,8 @@ export function LiveRoomSession({
         togetherSec: readTogetherSec(),
         visibility: exitVisibility,
       });
-    // 방 자체가 사라진 종료는 focusSec와 무관하게 결과 화면이 아니라 소셜 홈으로 보낸다.
-    // 자리가 이미 회수됐으므로 leaveRoom은 부르지 않는다.
+    // 방 자체가 사라진 종료는 focusSec와 무관하게 결과 화면이 아니라 그룹 홈으로 보낸다.
+    // 자리가 이미 회수됐으므로 나가기 API는 부르지 않는다.
     if (roomUnavailable && (phase.name === "done" || phase.name === "error")) {
       leavingRef.current = true;
       const submitted = phase.name === "done";
@@ -815,15 +788,12 @@ export function LiveRoomSession({
         focusSec,
         sessions: phase.sessions,
       });
-      void leaveRoomSeat(room, roomId).catch(() => undefined);
+      void leaveRoomSeat(room).catch(() => undefined);
       if (nav.to === "result") {
-        // 그룹 공부방은 결과 화면으로 가는 수동 종료도 공부방을 나온 것이라 함께한 시간과 함께 센다.
-        // 초대코드 방은 이 경로에서 퇴장을 보내지 않던 지금 분석을 유지하기로 정했다.
-        if (room.kind === "group") {
-          trackExit();
-        }
+        // 결과 화면으로 가는 수동 종료도 공부방을 나온 것이라 함께한 시간과 함께 센다.
+        trackExit();
         navigate(
-          { pathname: liveRoomResultPath(room, roomId), search: location.search },
+          { pathname: liveRoomResultPath(room), search: location.search },
           {
             replace: true,
             state: { sessions: nav.sessions, focusFeaturesUsed: focusFeatureUsage.hasUsed() },
@@ -893,15 +863,10 @@ export function LiveRoomSession({
   );
   const dialogOpen = cameraDialogOpen || exitDialogOpen;
   const controlsLocked = phase.name !== "studying";
-  // 모달 메뉴가 열린 동안 바와 위쪽 버튼이 누름을 받으면 메뉴 뒤에서 눌리고 바깥 누름으로 메뉴가 닫히지 않는다.
-  // 신고 화면, 내보내기 확인 창, 타이머 시트가 열린 동안에도 조작이 숨지 않고 눌리지 않게 함께 막는다.
+  // 신고 화면, 내보내기 확인 창, 타이머 시트가 열린 동안 조작이 숨지 않고 눌리지 않게 막는다.
   // 앱 유리 버튼은 그 화면들의 aria-modal을 보고 숨는다.
   const controlsInactive =
-    moreMenuOpen ||
-    menuUserId !== null ||
-    reportTarget !== null ||
-    kickTarget !== null ||
-    timerSheet.open;
+    menuUserId !== null || reportTarget !== null || kickTarget !== null || timerSheet.open;
 
   // 잠금(제출 중·에러)·다이얼로그 동안은 컨트롤을 강제로 보인다.
   const controlsAlwaysVisible = controlsLocked || dialogOpen || controlsInactive || page !== null;
@@ -938,36 +903,11 @@ export function LiveRoomSession({
     setPage(null);
   }
 
-  // 알약으로 열었는데 페이지에서 과목을 해제하면 알약이 사라지므로 과목 버튼으로 돌아간다.
+  // 연 요소가 사라졌으면 포커스를 돌려줄 자리가 없어 Radix 기본 동작에 맡긴다.
   function subjectReturnFocus() {
     const opener = subjectOpenerRef.current;
-    return opener?.isConnected ? opener : subjectButtonRef.current;
+    return opener?.isConnected ? opener : null;
   }
-
-  const subjectButtonLabel =
-    subjectSelection === null
-      ? t("study-session:subjectSheet.title")
-      : t("study-session:controls.subjectSelected");
-  const subjectNative = useNativeControl<HTMLButtonElement>(
-    {
-      id: "room-subject",
-      kind: "button",
-      title: null,
-      systemImage: "book",
-      shape: "circle",
-      disabled: controlsLocked || moreMenuOpen,
-      accessibilityLabel: subjectButtonLabel,
-      tone: subjectSelection === null ? "default" : "active",
-      faded: !controlsVisible,
-    },
-    () => {
-      // 앱 누름에는 누른 웹 요소가 없어서 숨겨 둔 웹 버튼을 연 요소로 둔다.
-      if (subjectButtonRef.current !== null) {
-        openSubjectPage("button", subjectButtonRef.current);
-      }
-    },
-    { measureIcon: true, iconScale: SESSION_SYMBOL_SCALE },
-  );
 
   function handleSelectSubject(next: SubjectSelection | null) {
     // 일시정지 중에 이미 고른 과목의 재생 버튼을 누르면 선택은 그대로다.
@@ -989,16 +929,6 @@ export function LiveRoomSession({
     subjectSelection === null
       ? null
       : (subjects.subjects.find((subject) => subject.id === subjectSelection) ?? null);
-  // 알약의 순공은 오늘(플래너 하루) 저장 기록에 이 세션 몫을 더한다.
-  const subjectLabel =
-    subjectSelection === null
-      ? null
-      : {
-          name: selectedSubject?.name ?? t("study-session:subjectSheet.title"),
-          focusSec:
-            (selectedSubject?.focusSec ?? 0) +
-            liveSubjectTime(liveSubjectTotals, subjectSelection).focusSec,
-        };
 
   /**
    * 그룹 공부방 타일의 말하는 중, 마이크, 차단 표시와 멤버 메뉴
@@ -1047,7 +977,7 @@ export function LiveRoomSession({
     <main
       ref={setSessionSurface}
       data-testid="live-room-page"
-      {...(room.kind === "group" ? GROUP_ROOM_ANALYTICS_MASK : undefined)}
+      {...GROUP_ROOM_ANALYTICS_MASK}
       {...surfaceProps}
       // overflow-hidden: 자동 숨김으로 화면 밖까지 내려간 컨트롤 바를 잘라 문서 스크롤이 생기지 않게 한다.
       className="theme-dark relative flex h-dvh flex-col overflow-hidden bg-background"
@@ -1083,82 +1013,29 @@ export function LiveRoomSession({
           myVideo={myVideo}
           remoteStreams={remoteStreams}
           selfSurfaceRef={selfSurfaceRef}
-          variant={room.kind}
-          tileExtras={room.kind === "group" ? groupTileExtras : undefined}
-          capsuleShown={room.kind === "group" && timerSheet.active}
+          tileExtras={groupTileExtras}
+          capsuleShown={timerSheet.active}
           barHidden={!controlsVisible}
         />
 
-        {room.kind === "group" ? (
-          <GroupRoomTopBar
-            subject={
-              selectedSubject === null
-                ? null
-                : { name: selectedSubject.name, colorIndex: selectedSubject.colorIndex }
-            }
-            focusSec={focusSec}
-            studySec={studySec}
-            paused={paused}
-            hidden={!controlsVisible}
-            inactive={controlsInactive}
-            subjectDisabled={controlsLocked}
-            othersMuted={audio.othersMuted}
-            flipDisabled={cameraHeld || controlsLocked}
-            onOpenSubject={(opener) => openSubjectPage("label", opener)}
-            onToggleOthersMuted={audio.toggleOthersMuted}
-            onFlipCamera={() => void flipCamera()}
-          />
-        ) : (
-          <>
-            {/* 조작이 숨어도 내 시간은 계속 보여야 해서 숨김 대상 밖에 둔다. */}
-            <div className="pointer-events-none absolute top-[calc(env(safe-area-inset-top)+6px)] right-[calc(env(safe-area-inset-right)+16px)] left-[calc(env(safe-area-inset-left)+16px)] flex flex-col items-start landscape-compact:top-[calc(env(safe-area-inset-top)+16px)] regular:top-[calc(env(safe-area-inset-top)+16px)]">
-              <RoomTimeText
-                focusSec={focusSec}
-                studySec={studySec}
-                totalHidden={!controlsVisible}
-              />
-              {/* 과목 알약
-
-                  조작이 숨어도 늘 보여서 내 시간 글자 바로 아래에 둔다.
-                  묶음 칸이 오른쪽에도 화면 여백을 둬서 이름이 길면 화면 안에서 잘린다.
-                  흐림 배경이 사라지지 않게 transform이나 opacity가 걸린 조상 아래에 두지 않는다.
-                  시간 글자의 그림자가 알약 글자에 번지지 않게 시간 글자 밖 형제로 둔다. */}
-              {subjectLabel !== null && (
-                <RoomSubjectPill
-                  name={subjectLabel.name}
-                  focusSec={subjectLabel.focusSec}
-                  paused={paused}
-                  expanded={page === "subject"}
-                  inactive={moreMenuOpen}
-                  // 제출 중에는 페이지를 열 수 없어서 눌리는 버튼처럼 보이지 않게 글자로 둔다.
-                  onClick={
-                    controlsLocked
-                      ? undefined
-                      : (event) => openSubjectPage("label", event.currentTarget)
-                  }
-                />
-              )}
-            </div>
-
-            <SessionMoreMenu
-              container={sessionSurface}
-              hidden={!controlsVisible}
-              flipDisabled={cameraHeld || controlsLocked}
-              onFlipCamera={() => void flipCamera()}
-              onShareInvite={() => {
-                void shareInvite(room.inviteCode).then((result) => {
-                  trackInviteShared(result, "room_menu");
-                  trackMetaInviteShared(result);
-                  // 공유 시트가 뜨거나 사용자가 닫은 경우는 OS가 이미 알려 줘서 복사만 토스트로 알린다.
-                  if (result === "copied") {
-                    showCtaToast(t("social-room:share.copied"));
-                  }
-                });
-              }}
-              onOpenChange={setMoreMenuOpen}
-            />
-          </>
-        )}
+        <GroupRoomTopBar
+          subject={
+            selectedSubject === null
+              ? null
+              : { name: selectedSubject.name, colorIndex: selectedSubject.colorIndex }
+          }
+          focusSec={focusSec}
+          studySec={studySec}
+          paused={paused}
+          hidden={!controlsVisible}
+          inactive={controlsInactive}
+          subjectDisabled={controlsLocked}
+          othersMuted={audio.othersMuted}
+          flipDisabled={cameraHeld || controlsLocked}
+          onOpenSubject={(opener) => openSubjectPage("label", opener)}
+          onToggleOthersMuted={audio.toggleOthersMuted}
+          onFlipCamera={() => void flipCamera()}
+        />
 
         {/* 세로 폰은 바를 아래 안전 영역에 2px 걸치되, 안전 영역이 없는 기기에서는 화면 끝에 붙지 않게 8px을 남긴다.
             가로는 세로 기준 오프셋이 높아 보여서 6px만 띄운다.
@@ -1170,7 +1047,7 @@ export function LiveRoomSession({
           {phase.name === "submitting" && (
             <p className="text-sm text-white/80">{t("study-session:submit.saving")}</p>
           )}
-          {room.kind === "group" && timerSheet.active && timer.mode !== null && (
+          {timerSheet.active && timer.mode !== null && (
             // 세로는 바 바로 위에 두고, 바 옆에 자리가 넉넉한 가로 폰은 바와 같은 높이의 오른쪽 끝에 둔다.
             // 좁은 가로 폰은 바 옆에 두면 나가기 버튼에 겹쳐서 세로처럼 바 위에 둔다.
             // 타일 격자가 이 자리에서 나온 캡슐 띠를 비우므로 자리를 바꾸면 RoomGrid의 띠도 함께 바꾼다.
@@ -1223,51 +1100,25 @@ export function LiveRoomSession({
               setExitDialogOpen(true);
             }}
           >
-            {room.kind === "group" ? (
-              <>
-                <MicButton
-                  on={audio.micOn}
-                  disabled={controlsLocked}
-                  inactive={controlsInactive}
-                  hidden={!controlsVisible}
-                  onToggle={() => {
-                    haptic("light");
-                    audio.toggleMic();
-                  }}
-                />
-                <TimerButton
-                  on={timerSheet.active}
-                  expanded={timerSheet.open}
-                  disabled={controlsLocked}
-                  inactive={controlsInactive}
-                  hidden={!controlsVisible}
-                  describedBy={timerSheet.capsuleTimerId}
-                  onOpen={timerSheet.pressTimerButton}
-                />
-              </>
-            ) : (
-              <button
-                ref={(node) => {
-                  subjectButtonRef.current = node;
-                  subjectNative.ref(node);
-                }}
-                type="button"
-                // 이 버튼은 과목을 고르지 않고 페이지를 열어서, 고른 상태는 이름과 색으로 전한다.
-                aria-label={subjectButtonLabel}
-                aria-haspopup="dialog"
-                aria-expanded={page === "subject"}
-                data-on={subjectSelection !== null}
-                disabled={controlsLocked}
-                onPointerDown={playPressPop}
-                onClick={(event) => openSubjectPage("button", event.currentTarget)}
-                className={cn(roomBarButtonClassName, "data-[on=true]:text-(--state-focus)")}
-              >
-                <BookOpen
-                  aria-hidden="true"
-                  className="size-5.75 regular:size-6.75 short-side-lg:size-8.5"
-                />
-              </button>
-            )}
+            <MicButton
+              on={audio.micOn}
+              disabled={controlsLocked}
+              inactive={controlsInactive}
+              hidden={!controlsVisible}
+              onToggle={() => {
+                haptic("light");
+                audio.toggleMic();
+              }}
+            />
+            <TimerButton
+              on={timerSheet.active}
+              expanded={timerSheet.open}
+              disabled={controlsLocked}
+              inactive={controlsInactive}
+              hidden={!controlsVisible}
+              describedBy={timerSheet.capsuleTimerId}
+              onOpen={timerSheet.pressTimerButton}
+            />
             <AmbientSoundButton
               ref={ambientButtonRef}
               nativeId="room-ambient"
@@ -1413,40 +1264,34 @@ export function LiveRoomSession({
           void endAndSubmit(MANUAL_END_REASON);
         }}
       />
-      {room.kind === "group" && (
-        <LazyRoomTimerSheet
-          open={timerSheet.open}
-          landscape={timerSheetLandscape}
-          container={sessionSurface}
-          timer={timer}
-          onClose={timerSheet.closeSheet}
-        />
-      )}
-      {room.kind === "group" && (
-        <SessionConfirmDialog
-          open={kickTarget !== null}
-          container={sessionSurface}
-          {...kickDialogCopy(kickShown?.nickname ?? "")}
-          pending={kick.isPending}
-          // 창 제목과 설명에 멤버의 닉네임이 들어간다.
-          maskFromAnalytics
-          // 내보낸 멤버의 메뉴 버튼은 그 타일과 함께 사라져서 바의 배경음 버튼으로 돌아간다.
-          returnFocus={() => ambientButtonRef.current}
-          onCancel={() => setKickTarget(null)}
-          onConfirm={confirmKick}
-        />
-      )}
-      {room.kind === "group" && (
-        <ReportMemberLayer
-          open={reportTarget !== null}
-          nickname={reportTarget?.nickname ?? ""}
-          container={sessionSurface}
-          pending={report.isPending}
-          onSubmit={submitReport}
-          onClose={() => setReportTarget(null)}
-          returnFocus={() => reportOpenerRef.current}
-        />
-      )}
+      <LazyRoomTimerSheet
+        open={timerSheet.open}
+        landscape={timerSheetLandscape}
+        container={sessionSurface}
+        timer={timer}
+        onClose={timerSheet.closeSheet}
+      />
+      <SessionConfirmDialog
+        open={kickTarget !== null}
+        container={sessionSurface}
+        {...kickDialogCopy(kickShown?.nickname ?? "")}
+        pending={kick.isPending}
+        // 창 제목과 설명에 멤버의 닉네임이 들어간다.
+        maskFromAnalytics
+        // 내보낸 멤버의 메뉴 버튼은 그 타일과 함께 사라져서 바의 배경음 버튼으로 돌아간다.
+        returnFocus={() => ambientButtonRef.current}
+        onCancel={() => setKickTarget(null)}
+        onConfirm={confirmKick}
+      />
+      <ReportMemberLayer
+        open={reportTarget !== null}
+        nickname={reportTarget?.nickname ?? ""}
+        container={sessionSurface}
+        pending={report.isPending}
+        onSubmit={submitReport}
+        onClose={() => setReportTarget(null)}
+        returnFocus={() => reportOpenerRef.current}
+      />
     </main>
   );
 }

@@ -4,9 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RoomServerMessage } from "@focusmakers/types";
 
-import * as roomApi from "@/lib/roomApi";
-
 import type { RoomChannel } from "../roomChannel";
+import type { RoomSeat } from "../roomKind";
 import { useRoomRejoin } from "../useRoomRejoin";
 
 /** 구독자에게 서버 메시지를 주입할 수 있는 테스트용 채널. */
@@ -32,29 +31,26 @@ function fakeChannel(): RoomChannel & { emit: (message: RoomServerMessage) => vo
   };
 }
 
-const joinResponse = {
-  roomId: 42,
-  graceRejoin: false,
-  cameraOn: null,
-  iceServers: [],
-  iceTtlSeconds: 7200,
-};
+const joinResponse: RoomSeat = { roomId: 42, graceRejoin: false, iceServers: [] };
+
+/** 자리 잡기 함수의 가짜이고 테스트마다 응답을 정한다. */
+const renewSeat = vi.fn<() => Promise<RoomSeat>>();
 
 describe("useRoomRejoin", () => {
-  // 같은 함수를 다시 spyOn하면 앞 테스트의 감시가 그대로 돌아와서 테스트마다 되돌린다.
   afterEach(() => {
+    renewSeat.mockReset();
     vi.restoreAllMocks();
   });
 
   it("성공하면 자리를 다시 잡고 채널을 재연결한다", async () => {
-    vi.spyOn(roomApi, "renewLiveRoomSeat").mockResolvedValue(joinResponse);
+    renewSeat.mockResolvedValue(joinResponse);
     const channel = fakeChannel();
     const onUnavailable = vi.fn();
     const { result } = renderHook(() =>
       useRoomRejoin({
         channel,
         roomId: 42,
-        renew: () => roomApi.renewLiveRoomSeat("0712"),
+        renew: renewSeat,
         onUnavailable,
       }),
     );
@@ -62,19 +58,19 @@ describe("useRoomRejoin", () => {
     result.current();
 
     await vi.waitFor(() => expect(channel.reconnect).toHaveBeenCalledTimes(1));
-    expect(roomApi.renewLiveRoomSeat).toHaveBeenCalledWith("0712");
+    expect(renewSeat).toHaveBeenCalledOnce();
     expect(onUnavailable).not.toHaveBeenCalled();
   });
 
   it("실패하면 종료 처리를 부르고 재연결하지 않는다", async () => {
-    vi.spyOn(roomApi, "renewLiveRoomSeat").mockRejectedValue(new Error("자리 회수"));
+    renewSeat.mockRejectedValue(new Error("자리 회수"));
     const channel = fakeChannel();
     const onUnavailable = vi.fn();
     const { result } = renderHook(() =>
       useRoomRejoin({
         channel,
         roomId: 42,
-        renew: () => roomApi.renewLiveRoomSeat("0712"),
+        renew: renewSeat,
         onUnavailable,
       }),
     );
@@ -86,14 +82,14 @@ describe("useRoomRejoin", () => {
   });
 
   it("재연결 후 복구 전에 또 신호가 오면 재호출 대신 종료 처리로 넘긴다", async () => {
-    const renew = vi.spyOn(roomApi, "renewLiveRoomSeat").mockResolvedValue(joinResponse);
+    const renew = renewSeat.mockResolvedValue(joinResponse);
     const channel = fakeChannel();
     const onUnavailable = vi.fn();
     const { result } = renderHook(() =>
       useRoomRejoin({
         channel,
         roomId: 42,
-        renew: () => roomApi.renewLiveRoomSeat("0712"),
+        renew: renewSeat,
         onUnavailable,
       }),
     );
@@ -109,16 +105,16 @@ describe("useRoomRejoin", () => {
 
   it("첫 재호출이 진행 중이면 재신호를 무시하고 그 시도가 끝나게 둔다", async () => {
     let resolveFirst: (value: typeof joinResponse) => void = () => undefined;
-    const renew = vi
-      .spyOn(roomApi, "renewLiveRoomSeat")
-      .mockImplementationOnce(() => new Promise((resolve) => (resolveFirst = resolve)));
+    const renew = renewSeat.mockImplementationOnce(
+      () => new Promise((resolve) => (resolveFirst = resolve)),
+    );
     const channel = fakeChannel();
     const onUnavailable = vi.fn();
     const { result } = renderHook(() =>
       useRoomRejoin({
         channel,
         roomId: 42,
-        renew: () => roomApi.renewLiveRoomSeat("0712"),
+        renew: renewSeat,
         onUnavailable,
       }),
     );
@@ -135,14 +131,14 @@ describe("useRoomRejoin", () => {
   it("renew가 응답하지 않으면 제한 시간 뒤 종료 처리로 넘긴다", async () => {
     vi.useFakeTimers();
     try {
-      vi.spyOn(roomApi, "renewLiveRoomSeat").mockReturnValue(new Promise(() => undefined));
+      renewSeat.mockReturnValue(new Promise(() => undefined));
       const channel = fakeChannel();
       const onUnavailable = vi.fn();
       const { result } = renderHook(() =>
         useRoomRejoin({
           channel,
           roomId: 42,
-          renew: () => roomApi.renewLiveRoomSeat("0712"),
+          renew: renewSeat,
           onUnavailable,
         }),
       );
@@ -162,16 +158,14 @@ describe("useRoomRejoin", () => {
     vi.useFakeTimers();
     try {
       let resolveLate: (value: typeof joinResponse) => void = () => undefined;
-      vi.spyOn(roomApi, "renewLiveRoomSeat").mockReturnValue(
-        new Promise((resolve) => (resolveLate = resolve)),
-      );
+      renewSeat.mockReturnValue(new Promise((resolve) => (resolveLate = resolve)));
       const channel = fakeChannel();
       const onUnavailable = vi.fn();
       const { result } = renderHook(() =>
         useRoomRejoin({
           channel,
           roomId: 42,
-          renew: () => roomApi.renewLiveRoomSeat("0712"),
+          renew: renewSeat,
           onUnavailable,
         }),
       );
@@ -191,14 +185,14 @@ describe("useRoomRejoin", () => {
   });
 
   it("SNAPSHOT으로 복구가 확인되면 다시 재호출할 수 있다", async () => {
-    const renew = vi.spyOn(roomApi, "renewLiveRoomSeat").mockResolvedValue(joinResponse);
+    const renew = renewSeat.mockResolvedValue(joinResponse);
     const channel = fakeChannel();
     const onUnavailable = vi.fn();
     const { result } = renderHook(() =>
       useRoomRejoin({
         channel,
         roomId: 42,
-        renew: () => roomApi.renewLiveRoomSeat("0712"),
+        renew: renewSeat,
         onUnavailable,
       }),
     );
@@ -279,7 +273,7 @@ describe("useRoomRejoin", () => {
   });
 
   it("StrictMode 이중 마운트 뒤에도 재호출이 무력화되지 않는다", async () => {
-    vi.spyOn(roomApi, "renewLiveRoomSeat").mockResolvedValue(joinResponse);
+    renewSeat.mockResolvedValue(joinResponse);
     const channel = fakeChannel();
     const onUnavailable = vi.fn();
     const { result } = renderHook(
@@ -287,7 +281,7 @@ describe("useRoomRejoin", () => {
         useRoomRejoin({
           channel,
           roomId: 42,
-          renew: () => roomApi.renewLiveRoomSeat("0712"),
+          renew: renewSeat,
           onUnavailable,
         }),
       { wrapper: StrictMode },

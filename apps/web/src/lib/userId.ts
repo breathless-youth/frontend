@@ -107,7 +107,7 @@ export function useUserId(): number | null {
  *
  * BY-528이 웹뷰 URL에서 `?userId=N`을 빼면서, 신원은 브리지 왕복 뒤에야 온다. 첫 렌더에서는
  * 항상 `useUserId() === null`이므로, 그것만 보고 "신원 없음"으로 단정하면 브라우저 단독 모드
- * 안내를 띄우거나(홈·기록) 사용자를 방에서 쫓아낸다(`LiveRoomPage`). 그 판정은 이 훅이
+ * 안내를 띄우거나(홈·기록) 사용자를 방에서 쫓아낸다(`GroupRoomPage`). 그 판정은 이 훅이
  * false를 준 뒤에 한다.
  *
  * 브라우저 단독 모드에는 출처가 없어 기다릴 것도 없으므로 언제나 false다.

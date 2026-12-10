@@ -92,7 +92,7 @@ export interface ReportOptions {
 
 /**
  * 진행 스냅샷을 서버에 보고한다. 웹뷰에서도 CORS가 열려 있어 직접 PUT을 보낸다
- * (`statsApi`·`roomApi`와 같은 방식). 응답이 204라 본문을 읽지 않는다.
+ * (`statsApi`·`rtcStatsApi`와 같은 방식). 응답이 204라 본문을 읽지 않는다.
  * 실패는 status를 가진 ApiError로 던져 호출부가 400/404/409를 가른다.
  * 상한을 넘긴 요청은 AbortError로 끊어 호출부가 네트워크 실패처럼 다음 주기에 다시 보낸다.
  */

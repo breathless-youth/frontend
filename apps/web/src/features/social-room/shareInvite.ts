@@ -12,9 +12,10 @@ import i18n from "@/lib/i18n";
  */
 
 /**
- * 초대 링크 — 참여 화면을 코드가 채워진 채로 연다(`InviteCodeJoinPage`의 `?code` 프리필).
- * 오리진은 지금 떠 있는 웹 그대로 쓴다: 프로덕션 웹뷰면 배포 도메인, dev면 dev 서버 —
- * 환경별 상수를 두지 않고도 받는 쪽이 항상 보낸 쪽과 같은 환경에 도착한다.
+ * 초대 링크
+ *
+ * `/social/join?code=`로 열어 그룹 참여 화면이 코드를 채운 채 시작한다.
+ * 오리진은 지금 떠 있는 웹을 그대로 써서 받는 쪽이 늘 보낸 쪽과 같은 환경에 도착한다.
  */
 export function inviteLink(inviteCode: string): string {
   return `${window.location.origin}/social/join?code=${inviteCode}`;
@@ -37,11 +38,6 @@ export function inviteShareText(inviteCode: string): string {
  */
 export function inviteShareTitle(): string {
   return i18n.t("social-room:inviteMessage.title");
-}
-
-/** 클립보드 복사. secure context(https·localhost)가 아니거나 거부되면 false. */
-export async function copyInviteCode(inviteCode: string): Promise<boolean> {
-  return copyText(inviteCode);
 }
 
 /**

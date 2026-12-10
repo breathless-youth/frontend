@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CircleHelp, Ellipsis, Image, Share2, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, CircleHelp, Ellipsis, Image, type LucideIcon } from "lucide-react";
 import {
   useRef,
   type MouseEvent as ReactMouseEvent,
@@ -58,8 +58,6 @@ type SessionMoreMenuProps = {
   onToggleClockView?: () => void;
   /** 넘긴 화면에서만 배경 설정 항목이 보인다. 누르면 공간(타이머 배경)을 고르는 페이지를 연다. */
   onOpenBackground?: () => void;
-  /** 넘긴 방에서만 초대코드 공유 항목이 보인다. */
-  onShareInvite?: () => void;
   /** 넘긴 화면에서만 도움말 보기 항목이 보인다. */
   onOpenHelp?: () => void;
   /** 조작 숨김. 숨은 버튼이 탭을 가로채면 화면 탭으로 조작을 다시 부를 수 없다. */
@@ -92,7 +90,6 @@ export function SessionMoreMenu({
   clockView = "focus",
   onToggleClockView,
   onOpenBackground,
-  onShareInvite,
   onOpenHelp,
   hidden = false,
   onOpenChange,
@@ -150,9 +147,6 @@ export function SessionMoreMenu({
   }
   if (onOpenHelp) {
     items.push({ label: t("moreMenu.help"), icon: CircleHelp, onSelect: onOpenHelp });
-  }
-  if (onShareInvite) {
-    items.push({ label: t("moreMenu.shareInvite"), icon: Share2, onSelect: onShareInvite });
   }
 
   return (
