@@ -210,7 +210,10 @@ export function PcPopOut({
       ) : (
         <div className="relative flex h-22 w-60 items-center gap-3 px-4">
           {mascot}
-          {statusText}
+          {/* 둥근 펼치기 버튼이 숫자를 다 덮지 못해 버튼이 떠 있는 동안에는 글자를 감춘다. */}
+          <div className="min-w-0 transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 motion-reduce:transition-none">
+            {statusText}
+          </div>
           {/* 미니 창은 숫자를 크게 두려고 펼치기를 숨겨 두고 마우스를 올리거나 포커스가 들어올 때만 숫자 위에 띄운다. */}
           <Button
             ref={toggleButtonRef}
