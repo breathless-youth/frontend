@@ -716,3 +716,174 @@ describe("createBrowserTokenSource 로그아웃", () => {
     expect(source.getCurrentToken()).toBeNull();
   });
 });
+
+describe("createBrowserTokenSource 데이터 삭제", () => {
+  it("서버에서 지운 뒤 새 비회원으로 바꾸고 구독자에게 알린다", async () => {
+    const server = fakeServer({
+      "/api/auth/refresh": [{ status: 200, body: { accessToken: T7 } }],
+      "/api/users/me": [{ status: 204 }],
+      "/api/users": [{ status: 201, body: { isNew: true, accessToken: T8 } }],
+    });
+    const source = create(server);
+    await source.getAccessToken();
+    const seen: unknown[] = [];
+    source.subscribe((snapshot) => seen.push(snapshot));
+
+    await expect(source.deleteData()).resolves.toBe(true);
+
+    const del = server.calls[1];
+    expect(del!.path).toBe("/api/users/me");
+    expect(del!.init.method).toBe("DELETE");
+    expect(del!.init.credentials).toBe("include");
+    expect(header(del, "Authorization")).toBe(`Bearer ${T7}`);
+    expect(header(del, "API-Version")).toBe("1");
+    expect(server.calls[2]!.path).toBe("/api/users");
+    expect(source.getUserId()).toBe(8);
+    expect(seen).toEqual([{ userId: 8, accessToken: T8 }]);
+    expect(localStorage.getItem("focusmakers:auth-logout")).not.toBeNull();
+  });
+
+  it.each<Reply>(["network", { status: 500 }])(
+    "서버 삭제가 %o로 실패하면 신원을 그대로 두고 false를 준다",
+    async (failure) => {
+      const server = fakeServer({
+        "/api/auth/refresh": [{ status: 200, body: { accessToken: T7 } }],
+        "/api/users/me": [failure],
+      });
+      const source = create(server);
+      await source.getAccessToken();
+
+      await expect(source.deleteData()).resolves.toBe(false);
+
+      expect(source.getUserId()).toBe(7);
+      expect(server.calls.map((call) => call.path)).not.toContain("/api/users");
+    },
+  );
+
+  it.each<Reply>(["network", NO_COOKIE])(
+    "삭제가 401이고 쿠키 갱신이 %o로 실패하면 새로 등록하지 않고 false를 준다",
+    async (failure) => {
+      const server = fakeServer({
+        "/api/auth/refresh": [{ status: 200, body: { accessToken: T7 } }, failure],
+        "/api/users/me": [{ status: 401 }],
+      });
+      const source = create(server);
+      await source.getAccessToken();
+
+      await expect(source.deleteData()).resolves.toBe(false);
+
+      expect(source.getUserId()).toBe(7);
+      expect(server.calls.map((call) => call.path)).toEqual([
+        "/api/auth/refresh",
+        "/api/users/me",
+        "/api/auth/refresh",
+      ]);
+    },
+  );
+
+  it("삭제가 401이면 쿠키로 같은 회원을 갱신해 한 번 더 지우고 새 비회원이 된다", async () => {
+    const server = fakeServer({
+      "/api/auth/refresh": [
+        { status: 200, body: { accessToken: T7 } },
+        { status: 200, body: { accessToken: T7b } },
+      ],
+      "/api/users/me": [{ status: 401 }, { status: 204 }],
+      "/api/users": [{ status: 201, body: { isNew: true, accessToken: T8 } }],
+    });
+    const source = create(server);
+    await source.getAccessToken();
+
+    await expect(source.deleteData()).resolves.toBe(true);
+
+    expect(server.calls.map((call) => call.path)).toEqual([
+      "/api/auth/refresh",
+      "/api/users/me",
+      "/api/auth/refresh",
+      "/api/users/me",
+      "/api/users",
+    ]);
+    expect(header(server.calls[3], "Authorization")).toBe(`Bearer ${T7b}`);
+    expect(source.getUserId()).toBe(8);
+  });
+
+  it("삭제가 401이고 쿠키가 다른 회원을 주면 그 회원으로 바꾸고 지우지 않은 채 false를 준다", async () => {
+    const T9 = jwt("9");
+    const server = fakeServer({
+      "/api/auth/refresh": [
+        { status: 200, body: { accessToken: T7 } },
+        { status: 200, body: { accessToken: T9 } },
+      ],
+      "/api/users/me": [{ status: 401 }, { status: 204 }],
+    });
+    const source = create(server);
+    await source.getAccessToken();
+
+    await expect(source.deleteData()).resolves.toBe(false);
+
+    expect(server.calls.filter((call) => call.path === "/api/users/me")).toHaveLength(1);
+    expect(source.getUserId()).toBe(9);
+  });
+
+  it("앞 탭이 먼저 지웠으면 방송이 늦어도 뒤 탭은 지우지 않고 바뀐 쿠키로 새 비회원을 받는다", async () => {
+    const locks = sharedLocks();
+    const { channel } = heldBus();
+    const serverA = fakeServer({
+      "/api/auth/refresh": [{ status: 200, body: { accessToken: T7 } }],
+      "/api/users/me": [{ status: 204 }],
+      "/api/users": [{ status: 201, body: { isNew: true, accessToken: T8 } }],
+    });
+    const serverB = fakeServer({
+      "/api/auth/refresh": [
+        { status: 200, body: { accessToken: T7 } },
+        { status: 200, body: { accessToken: T8 } },
+      ],
+      "/api/users/me": [{ status: 204 }],
+      "/api/users": [{ status: 201, body: { isNew: true, accessToken: jwt("9") } }],
+    });
+    const tabA = create(serverA, { locks, channel: channel() });
+    const tabB = create(serverB, { locks, channel: channel() });
+    await tabA.getAccessToken();
+    await tabB.getAccessToken();
+
+    const results = await Promise.all([tabA.deleteData(), tabB.deleteData()]);
+
+    expect(results).toEqual([true, true]);
+    expect(serverB.calls.map((call) => call.path)).toEqual([
+      "/api/auth/refresh",
+      "/api/auth/refresh",
+    ]);
+    expect(tabB.getUserId()).toBe(8);
+  });
+
+  it("삭제 뒤 새 등록이 실패하면 빈 신원으로 두고 true를 준다", async () => {
+    const server = fakeServer({
+      "/api/auth/refresh": [{ status: 200, body: { accessToken: T7 } }],
+      "/api/users/me": [{ status: 204 }],
+      "/api/users": ["network"],
+    });
+    const source = create(server);
+    await source.getAccessToken();
+
+    await expect(source.deleteData()).resolves.toBe(true);
+
+    expect(source.getUserId()).toBeNull();
+  });
+
+  it("연달아 불러도 삭제와 새 등록은 한 번씩만 나간다", async () => {
+    const server = fakeServer({
+      "/api/auth/refresh": [{ status: 200, body: { accessToken: T7 } }],
+      "/api/users/me": [{ status: 204 }],
+      "/api/users": [{ status: 201, body: { isNew: true, accessToken: T8 } }],
+    });
+    const source = create(server);
+    await source.getAccessToken();
+
+    await Promise.all([source.deleteData(), source.deleteData()]);
+
+    expect(server.calls.map((call) => call.path)).toEqual([
+      "/api/auth/refresh",
+      "/api/users/me",
+      "/api/users",
+    ]);
+  });
+});
