@@ -162,6 +162,15 @@ export function logoutBrowserGuest(): Promise<boolean> {
   return browserSource?.logout() ?? Promise.resolve(true);
 }
 
+/**
+ * 브라우저 비회원 출처의 데이터 삭제
+ *
+ * 브라우저 출처가 없으면 지울 신원이 없어 false다.
+ */
+export function deleteBrowserGuestData(): Promise<boolean> {
+  return browserSource?.deleteData() ?? Promise.resolve(false);
+}
+
 export function getTokenSource(): TokenSource | null {
   return source;
 }

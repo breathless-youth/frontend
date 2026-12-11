@@ -47,6 +47,15 @@ export const API_ENDPOINTS = {
   },
   /** `POST /api/auth/logout`: 이 기기의 refresh 폐기. 응답 본문 없이 204. 새 경로다. */
   logout: { version: "1", parsedBy: "apps/web/src/lib/auth/browserTokenSource.ts logout" },
+  /**
+   * `DELETE /api/users/me`: 계정과 모든 기록 삭제.
+   * 응답 본문 없이 204다.
+   * 브라우저 비회원의 데이터 삭제가 부른다.
+   */
+  deleteAccount: {
+    version: "1",
+    parsedBy: "apps/web/src/lib/auth/browserTokenSource.ts deleteData",
+  },
   /** `GET /api/auth/review-login/status`, `POST /api/auth/review-login`: 심사용 로그인. 새 경로다. */
   reviewLogin: {
     version: "1",

@@ -2,6 +2,7 @@ import { ChevronRight, Copy, ExternalLink } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 import { PermissionToggle } from "./PermissionToggle";
 
@@ -55,6 +56,11 @@ type SettingsRowProps = {
    * `sublabel`이 화면에는 보이지만 스크린리더에서는 사라진다.
    */
   accessibilityLabel?: string;
+  /**
+   * 지금은 누를 수 없는 행.
+   * 버튼은 그대로 두어 포커스와 읽기는 유지하고 누름만 막는다.
+   */
+  disabled?: boolean;
 };
 
 /** 최소 44px 터치 타겟 — 실측 높이(47/59/65)가 이미 넘지만 폰트 축소 상황의 바닥값으로 둔다. */
@@ -109,6 +115,7 @@ export function SettingsRow({
   trailing,
   onPress,
   accessibilityLabel,
+  disabled = false,
 }: SettingsRowProps) {
   const content = (
     <>
@@ -142,14 +149,16 @@ export function SettingsRow({
   return (
     <button
       type="button"
-      onClick={onPress}
+      // disabled 속성은 포커스와 읽기까지 빼므로 aria-disabled로 누름만 막는다.
+      aria-disabled={disabled || undefined}
+      onClick={disabled ? undefined : onPress}
       aria-label={
         accessibilityLabel ??
         [label, badge, sublabel, trailing?.kind === "valueChevron" ? trailing.value : undefined]
           .filter((part) => part !== undefined)
           .join(", ")
       }
-      className={ROW_CLASS_NAME}
+      className={cn(ROW_CLASS_NAME, disabled && "opacity-40")}
     >
       {content}
     </button>

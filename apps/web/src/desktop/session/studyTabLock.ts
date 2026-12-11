@@ -26,3 +26,21 @@ export function tryAcquireStudyLock(
       .catch(() => resolve(() => {}));
   });
 }
+
+/**
+ * 이 브라우저의 어느 탭이 공부 잠금을 쥐고 있는지
+ *
+ * 다른 탭의 공부는 이 탭의 상태로 알 수 없어서 잠금 목록을 조회한다.
+ * 조회할 수 없는 브라우저에서는 막지 않는다.
+ */
+export async function isStudyLockHeld(
+  locks: Pick<LockManager, "query"> | undefined = globalThis.navigator?.locks,
+): Promise<boolean> {
+  if (locks === undefined) return false;
+  try {
+    const { held = [] } = await locks.query();
+    return held.some((lock) => lock.name === LOCK_NAME);
+  } catch {
+    return false;
+  }
+}

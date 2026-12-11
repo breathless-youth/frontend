@@ -5,7 +5,8 @@
     "service": "General",
     "support": "Support",
     "legal": "About",
-    "account": "Account"
+    "account": "Account",
+    "data": "Data"
   },
   "rows": {
     "editProfile": "Edit profile",
@@ -24,7 +25,8 @@
     "version": "Version",
     "login": "Log in",
     "logout": "Sign out",
-    "deleteAccount": "Delete account"
+    "deleteAccount": "Delete account",
+    "deleteData": "Delete data"
   },
   "cameraPermission": {
     "tooltip": "You can change this in system settings",
@@ -89,6 +91,14 @@
       "confirm": "Delete",
       "failed": "Couldn't delete your account. Please try again later."
     }
+  },
+  "browserData": {
+    "caption": "Your study records are saved in this browser. They won't carry over if you switch browsers or clear your cookies.",
+    "title": "Delete your data?",
+    "description": "All study records and info saved in this browser will be deleted. This can't be undone.",
+    "confirm": "Delete",
+    "done": "Data deleted",
+    "otherTabStudying": "You're studying in another tab. Please finish there first, then try again."
   },
   "timerBackground": {
     "title": "Timer background",

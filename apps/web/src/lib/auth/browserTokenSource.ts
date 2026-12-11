@@ -7,6 +7,11 @@ import type { AuthSnapshot, TokenSource } from "./tokenSource";
 export interface BrowserTokenSource extends TokenSource {
   /** 로그아웃해 새 비회원으로 바꾼다. 이전 회원이 남은 채 실패하면 false다. */
   logout(): Promise<boolean>;
+  /**
+   * 서버에서 이 비회원을 지우고 새 비회원으로 바꾼다.
+   * 서버 삭제가 실패하면 false다.
+   */
+  deleteData(): Promise<boolean>;
 }
 
 /** 탭 사이 잠금. navigator.locks와 같은 모양이고 테스트가 바꿔 끼운다. */
@@ -258,7 +263,7 @@ export function createBrowserTokenSource(deps: BrowserTokenSourceDeps = {}): Bro
   async function send(
     path: string,
     endpoint: ApiEndpoint,
-    options: { token?: string; body?: unknown } = {},
+    options: { token?: string; body?: unknown; method?: "POST" | "DELETE" } = {},
   ): Promise<Reply | null> {
     const headers = new Headers({
       "API-Version": apiVersionFor(endpoint, false),
@@ -270,7 +275,7 @@ export function createBrowserTokenSource(deps: BrowserTokenSourceDeps = {}): Bro
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     try {
       const res = await doFetch(`${baseUrl}${path}`, {
-        method: "POST",
+        method: options.method ?? "POST",
         credentials: "include",
         headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
@@ -335,6 +340,22 @@ export function createBrowserTokenSource(deps: BrowserTokenSourceDeps = {}): Bro
   }, FIRST_TOKEN_TIMEOUT_MS);
   void firstSettled.then(() => clearTimeout(firstTimer));
 
+  /**
+   * 다른 탭이 먼저 신원을 바꾼 뒤 바뀐 쿠키로 새 비회원 받기
+   *
+   * 그 탭의 방송은 늦게 올 수 있어 저장소의 로그아웃 세대로 먼저 알아챈 뒤 부른다.
+   */
+  async function followOtherTab(): Promise<true> {
+    let res = await send("/api/auth/refresh", "refresh");
+    if (lostRefreshCookie(res)) res = await register();
+    const next = snapshotFrom(res);
+    // 실패한 빈 신원을 방송하면 순번이 앞 탭의 새 비회원보다 높아 모든 탭이 신원을 잃는다.
+    // 이 탭만 비워 두면 늦게 온 앞 탭의 알림이 이 탭에도 새 비회원을 채운다.
+    if (next) adopt(next);
+    else publish(EMPTY);
+    return true;
+  }
+
   // 로그아웃 중에 시작한 요청은 이전 계정의 토큰을 싣지 않도록 새 신원이 정해질 때까지 기다린다.
   let switching: Promise<boolean> | null = null;
 
@@ -369,20 +390,54 @@ export function createBrowserTokenSource(deps: BrowserTokenSourceDeps = {}): Bro
       const generation = logoutGeneration();
       return (switching ??= withLock(async () => {
         if ((snapshot?.userId ?? null) !== target) return true;
-        if (generation !== null && (logoutGeneration() ?? 0) > generation) {
-          let res = await send("/api/auth/refresh", "refresh");
-          if (lostRefreshCookie(res)) res = await register();
-          const next = snapshotFrom(res);
-          // 실패한 빈 신원을 방송하면 순번이 앞 탭의 새 비회원보다 높아 모든 탭이 신원을 잃는다.
-          // 이 탭만 비워 두면 늦게 온 앞 탭의 알림이 이 탭에도 새 비회원을 채운다.
-          if (next) adopt(next);
-          else publish(EMPTY);
-          return true;
-        }
+        if (generation !== null && (logoutGeneration() ?? 0) > generation) return followOtherTab();
         const token = snapshot?.accessToken;
         const out = token ? await send("/api/auth/logout", "logout", { token }) : null;
         const next = snapshotFrom(await register());
         if (next === null && token && !out?.ok) return false;
+        bumpLogoutGeneration();
+        adopt(next ?? EMPTY);
+        return true;
+      }).finally(() => {
+        switching = null;
+      }));
+    },
+    /**
+     * 서버 데이터 삭제 뒤 새 비회원 전환
+     *
+     * 서버가 refresh 토큰까지 지우므로 새 등록이 실패해도 이전 비회원이 되살아나지 않아 빈 신원으로 둔다.
+     * 로그아웃 세대를 올려 다른 탭이 지워진 신원을 다시 갱신하지 않고 새 비회원을 받게 한다.
+     * 잠금을 기다리는 사이 다른 탭이 이미 신원을 바꿨으면 로그아웃처럼 지우지 않고 그 새 비회원을 따른다.
+     * 확인창을 띄운 사이 access 토큰이 만료될 수 있어 401이면 쿠키로 한 번만 갱신해 다시 보낸다.
+     * 이때 쿠키를 잃었으면 새로 등록해도 지우려던 신원이 아닌 새 비회원이 생길 뿐이라 등록하지 않는다.
+     * 그 결과가 삭제 성공으로 보이면 기록이 남았는데도 삭제됐다고 안내하게 된다.
+     * 갱신이 다른 회원을 주면 다른 탭이 바꾼 것이라 그 회원으로 바꾸되 지우지는 않는다.
+     * 갱신을 `refresh()`로 하지 않는 것은 잠금 안에서 같은 잠금을 기다리다 멈추기 때문이다.
+     * 두 번 누르거나 로그아웃과 겹치면 전환이 두 번 일어나므로 진행 중에는 같은 요청을 돌려준다.
+     */
+    deleteData: () => {
+      const target = snapshot?.userId ?? null;
+      // 신원이 정해지기 전에는 지울 대상이 없어 다른 탭이 정한 신원을 삭제 성공으로 착각하지 않게 막는다.
+      if (target === null) return Promise.resolve(false);
+      const generation = logoutGeneration();
+      return (switching ??= withLock(async () => {
+        if ((snapshot?.userId ?? null) !== target) return true;
+        if (generation !== null && (logoutGeneration() ?? 0) > generation) return followOtherTab();
+        const token = snapshot?.accessToken;
+        if (!token) return false;
+        let res = await send("/api/users/me", "deleteAccount", { token, method: "DELETE" });
+        if (res?.status === 401) {
+          const renewed = snapshotFrom(await send("/api/auth/refresh", "refresh"));
+          if (renewed === null) return false;
+          adopt(renewed);
+          if (renewed.userId !== target) return false;
+          res = await send("/api/users/me", "deleteAccount", {
+            token: renewed.accessToken ?? undefined,
+            method: "DELETE",
+          });
+        }
+        if (res?.status !== 204) return false;
+        const next = snapshotFrom(await register());
         bumpLogoutGeneration();
         adopt(next ?? EMPTY);
         return true;
