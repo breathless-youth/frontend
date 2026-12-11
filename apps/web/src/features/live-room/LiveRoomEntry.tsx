@@ -9,10 +9,7 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { toRoomVisibility } from "@/features/group-room/fromApi";
 import { groupErrorCopy, isGroupGoneError } from "@/features/group-room/groupErrorCopy";
 import { useLeaveWhenGone } from "@/features/group-room/useLeaveWhenGone";
-import { joinErrorReason, rejoinFailure } from "@/features/social-room/joinError";
-import { markSocialRoomNotice } from "@/features/social-room/socialRoomNotice";
-import { trackSocialRoomEntered, trackSocialRoomRejoinFailed } from "@/lib/amplitude";
-import { trackMetaSocialRoomEntered } from "@/lib/metaAppEvents";
+import { trackSocialRoomEntered } from "@/lib/amplitude";
 import { sessionSurfaceStyle } from "@/features/study-session/sessionTheme";
 import { isNativeBridgeAvailable } from "@/lib/bridge";
 import { useNativeOrientationUnlock } from "@/lib/nativeBackGesture";
@@ -33,7 +30,7 @@ import type { RoomAudioDeps } from "./useRoomAudio";
 /**
  * 사라진 그룹에서 그룹 탭으로 돌아가기
  *
- * 그룹 화면들과 같은 훅이 안내와 캐시 정리를 맡게 하려고, 그룹 공부방에서만 그리는 빈 부품에 둔다.
+ * 그룹 화면들과 같은 훅이 안내와 캐시 정리를 맡게 하려고 빈 부품에 둔다.
  */
 function LeaveWhenGroupGone({ error, groupId }: { error: unknown; groupId: number }) {
   useLeaveWhenGone(error, groupId);
@@ -169,43 +166,16 @@ export function LiveRoomEntry({
         if (cancelled) {
           return;
         }
-        if (room.kind === "group") {
-          if (isGroupGoneError(error)) {
-            setGroupGoneError(error);
-          } else {
-            setJoinError(groupErrorCopy("load", error));
-          }
-          return;
+        if (isGroupGoneError(error)) {
+          setGroupGoneError(error);
+        } else {
+          setJoinError(groupErrorCopy("load", error));
         }
-        const failure = rejoinFailure(error);
-        // 자리 재예약 실패 계측(BY-472) — 재입장 버그 계열(BY-437/443)의 실사용 영향.
-        trackSocialRoomRejoinFailed(failure.kind, joinErrorReason(error));
-        // 이 방으로는 복구할 수 없는 실패(방 소멸 등)는 화면에 붙잡아 두면 사용자가
-        // — 사유만 남기고 내보낸다.
-        if (failure.kind === "leave") {
-          markSocialRoomNotice({ kind: "failure", message: failure.message });
-          navigate(
-            { pathname: "/social", search: location.search },
-            { replace: true, state: { noticeHandoff: true } },
-          );
-          return;
-        }
-        setJoinError(failure.message);
       });
     return () => {
       cancelled = true;
     };
-  }, [
-    gatePassed,
-    graceRejoin,
-    joinAttempt,
-    location.search,
-    navigate,
-    room,
-    userId,
-    restoreSettled,
-    initialSubject.settled,
-  ]);
+  }, [gatePassed, graceRejoin, joinAttempt, room, userId, restoreSettled, initialSubject.settled]);
 
   const gateRequestedRef = useRef(false);
   useEffect(() => {
@@ -250,18 +220,12 @@ export function LiveRoomEntry({
     // 시점이라 join 성공·게이트 통과까지 끝난 진짜 입장만 센다.
     // 래치는 되돌아가지 않아 entered 전환은 한 번뿐이고, 계측은 그 전환에만 반응한다.
     // 그룹 공부방의 공개 여부는 들어오기 전에 연 그룹 홈이 받아 둔 응답에서 읽고, 없으면 싣지 않는다.
-    const home =
-      room.kind === "group"
-        ? queryClient.getQueryData(groupHomeQuery(userId, room.groupId).queryKey)
-        : undefined;
+    const home = queryClient.getQueryData(groupHomeQuery(userId, room.groupId).queryKey);
     if (home === undefined) {
       trackSocialRoomEntered(graceRejoin);
     } else {
       trackSocialRoomEntered(graceRejoin, { visibility: toRoomVisibility(home.visibility) });
     }
-    // Meta 광고 전환 — 유예 재입장은 새 입장이 아니라 세지 않는다.
-    // 그룹 공부방 입장은 소셜룸 입장 전환으로 보내지 않아서 초대코드 방 입장만 센다.
-    if (!graceRejoin && room.kind === "invite") trackMetaSocialRoomEntered();
   });
   useEffect(() => {
     if (!entered) return;
@@ -283,9 +247,7 @@ export function LiveRoomEntry({
             }
           />
         )}
-        {room.kind === "group" && (
-          <LeaveWhenGroupGone error={groupGoneError} groupId={room.groupId} />
-        )}
+        <LeaveWhenGroupGone error={groupGoneError} groupId={room.groupId} />
         {joinError !== null && (
           <div className="flex grow flex-col items-center justify-center gap-3 px-6">
             <ErrorState
@@ -303,7 +265,7 @@ export function LiveRoomEntry({
               }
               className="min-h-11 rounded-full bg-white/12 px-5 text-sm font-semibold text-white"
             >
-              {room.kind === "group" ? t("entry.backToGroup") : t("entry.backToSocial")}
+              {t("entry.backToGroup")}
             </button>
           </div>
         )}

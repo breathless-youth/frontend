@@ -23,7 +23,7 @@ export interface TriggerHoldParams {
   readonly exitMs: number;
   /**
    * 참이면 확정도 끊김 없이 `enterMs` 이어져야 한다. 유예 중 한 번 꺼지면 확정까지의 시간을 처음부터 다시 잰다.
-   * 연속으로 이어진 조작만 세는 가속도 신호가 쓴다.
+   * 연속으로 이어진 조작만 세는 가속도 신호와, 표본 하나로 자주 뒤집히는 화면 응시·공부 흔적 없음이 쓴다.
    */
   readonly continuous?: boolean;
   /** 이 출처를 기록할 트리거. 없으면 `SOURCE_TRIGGER`를 따른다. 방마다 같은 출처를 다르게 기록할 때 쓴다. */
@@ -48,12 +48,12 @@ export interface TriggerHoldParams {
  *
  * - `DEVICE`: 가속도 센서가 폰을 들거나 흔든 동안 켜진다. 폰을 손에 든 것이라 휴대폰 사용으로 센다.
  * - `TOUCH`: 세션 화면을 계속 만지는 중이다.
- * - `SCREEN_GAZE`: 고개와 눈을 합친 시선이 폰 카메라 쪽이다. 10초 이어지면 화면 응시(`SCREEN`) 비집중이다.
+ * - `SCREEN_GAZE`: 고개와 눈을 합친 시선이 폰 카메라 쪽이다. 끊김 없이 30초 이어지면 화면 응시(`SCREEN`) 비집중이다.
  *   고개 방향만 보면 폰을 정면에 두고 공부하는 사람도 계속 켜져서, 눈 방향까지 더해 카메라 쪽인지 본다.
- * - `NO_EVIDENCE`: 공부 증거(도구 쪽 시선·손, 얼굴)가 없다. 10초 이어지면 자세 이탈(`POSTURE`) 비집중이다.
+ * - `NO_EVIDENCE`: 공부 증거(도구 쪽 시선·손, 얼굴)가 없다. 끊김 없이 30초 이어지면 자세 이탈(`POSTURE`) 비집중이다.
  *   얼굴이 보일 때와 안 보일 때를 같은 원인으로 기록한다.
  * - `WORKING`: 얼굴이 안 보일 때 도구 위에서 손이 필기·타이핑하듯 움직인다. 유예를 만들지 않고,
- *   켜지면 `clearedByWork` 출처의 유예를 3초 기다리지 않고 바로 푼다.
+ *   켜지면 `clearedByWork` 출처의 유예를 복귀 3초를 기다리지 않고 바로 푼다.
  */
 export const DETECTION_SOURCES = [
   "AWAY",
@@ -100,6 +100,22 @@ const STANDARD_HOLD: TriggerHoldParams = { graceMs: 3000, enterMs: 10_000, exitM
 /** 비집중에서 돌아온 뒤 화면 응시·공부 흔적 없음으로 유예를 띄우지 않는 시간. */
 const SETTLE_AFTER_RELEASE_MS = 10_000;
 
+/**
+ * 화면 응시·공부 흔적 없음 — 유예 15초 · 끊김 없이 30초에 비집중 · 복귀 3초
+ *
+ * 시선과 공부 흔적은 추정이라 한두 표본으로 자주 뒤집힌다. 다른 원인처럼 3초·10초로 두면 공부하는 중에도
+ * 짧은 비집중이 자주 찍혀서, 길게 이어진 경우만 잡는다.
+ * 유예 중에 공부 흔적이 한 번 잡히면 유예는 복귀 시간 동안 남지만 확정까지의 30초는 처음부터 다시 센다.
+ */
+const EVIDENCE_HOLD: TriggerHoldParams = {
+  graceMs: 15_000,
+  enterMs: 30_000,
+  exitMs: STANDARD_HOLD.exitMs,
+  continuous: true,
+  settleMs: SETTLE_AFTER_RELEASE_MS,
+  clearedByWork: true,
+};
+
 /** 쓰지 않는 출처. 원신호가 와도 유예도 비집중도 만들지 않는다. */
 const OFF_HOLD: TriggerHoldParams = { graceMs: Number.POSITIVE_INFINITY, enterMs: null, exitMs: 0 };
 
@@ -118,12 +134,8 @@ export const DEFAULT_DETECTION_PARAMS: DetectionParams = {
   SLEEP_EYES: STANDARD_HOLD,
   SLEEP_DROWSY: STANDARD_HOLD,
   TOUCH: STANDARD_HOLD,
-  SCREEN_GAZE: { ...STANDARD_HOLD, settleMs: SETTLE_AFTER_RELEASE_MS, clearedByWork: true },
-  NO_EVIDENCE: {
-    ...STANDARD_HOLD,
-    settleMs: SETTLE_AFTER_RELEASE_MS,
-    clearedByWork: true,
-  },
+  SCREEN_GAZE: EVIDENCE_HOLD,
+  NO_EVIDENCE: EVIDENCE_HOLD,
   WORKING: OFF_HOLD,
 };
 
@@ -297,7 +309,8 @@ export function stepDetection(
       episode = null;
     }
     nextEpisode[source] = episode;
-    const confirmFrom = hold.continuous === true ? nextSince[source] : episode;
+    // 끊김 없이 세는 출처도 정착 시간은 확정까지의 시간에 넣지 않는다.
+    const confirmFrom = hold.continuous === true ? settledAt : episode;
     if (episode === null) {
       nextConfirmed[source] = false;
     } else if (

@@ -203,7 +203,7 @@ function ProfileForm({ profile, userId }: { profile: ProfileResponse; userId: nu
       const cause = error instanceof ProfileMascotSaveError ? error.cause : error;
       trackProfileSaveResult({
         ok: false,
-        // 서버 코드 또는 HTTP 상태만 — 문구는 싣지 않는다(joinErrorReason과 같은 규칙).
+        // 서버 코드 또는 HTTP 상태만 — 문구는 싣지 않는다.
         reason:
           cause instanceof ApiError ? (cause.code ?? `HTTP_${cause.status}`) : "NETWORK_OR_UNKNOWN",
       });

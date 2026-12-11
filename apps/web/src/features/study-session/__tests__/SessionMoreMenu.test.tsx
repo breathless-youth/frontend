@@ -9,7 +9,7 @@ function renderMenu(overrides: Partial<Parameters<typeof SessionMoreMenu>[0]> = 
     container: null,
     flipDisabled: false,
     onFlipCamera: vi.fn(),
-    onShareInvite: vi.fn(),
+    onOpenTimer: vi.fn(),
     onOpenChange: vi.fn(),
     ...overrides,
   };
@@ -18,17 +18,17 @@ function renderMenu(overrides: Partial<Parameters<typeof SessionMoreMenu>[0]> = 
 }
 
 describe("SessionMoreMenu", () => {
-  it("더보기를 누르면 카메라 전환, 초대코드 공유 순서로 항목이 열린다", async () => {
+  it("더보기를 누르면 카메라 전환, 타이머 순서로 항목이 열린다", async () => {
     const { onOpenChange } = renderMenu();
 
     await userEvent.click(screen.getByRole("button", { name: "더보기" }));
 
     const items = screen.getAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual(["카메라 전환", "초대코드 공유"]);
+    expect(items.map((item) => item.textContent)).toEqual(["카메라 전환", "타이머"]);
     expect(onOpenChange).toHaveBeenLastCalledWith(true);
   });
 
-  it("초대코드 공유를 넘기지 않으면 누를 수 있는 카메라 전환만 보인다", async () => {
+  it("카메라 전환만 넘기면 누를 수 있는 카메라 전환만 보인다", async () => {
     const onFlipCamera = vi.fn();
     render(<SessionMoreMenu container={null} onFlipCamera={onFlipCamera} />);
 
@@ -42,16 +42,12 @@ describe("SessionMoreMenu", () => {
 
   it("도움말 보기를 넘기면 카메라 전환 다음에 보이고 누르면 연다", async () => {
     const onOpenHelp = vi.fn();
-    renderMenu({ onOpenHelp });
+    renderMenu({ onOpenHelp, onOpenTimer: undefined });
 
     await userEvent.click(screen.getByRole("button", { name: "더보기" }));
 
     const items = screen.getAllByRole("menuitem");
-    expect(items.map((item) => item.textContent)).toEqual([
-      "카메라 전환",
-      "도움말 보기",
-      "초대코드 공유",
-    ]);
+    expect(items.map((item) => item.textContent)).toEqual(["카메라 전환", "도움말 보기"]);
     await userEvent.click(items[1]);
     expect(onOpenHelp).toHaveBeenCalledTimes(1);
   });
@@ -91,7 +87,6 @@ describe("SessionMoreMenu", () => {
       "카메라 전환",
       "타이머",
       "도움말 보기",
-      "초대코드 공유",
     ]);
   });
 
@@ -123,7 +118,7 @@ describe("SessionMoreMenu", () => {
   });
 
   it("항목을 누르면 해당 콜백을 부르고 메뉴가 닫힌다", async () => {
-    const { onFlipCamera, onShareInvite } = renderMenu();
+    const { onFlipCamera, onOpenTimer } = renderMenu();
 
     await userEvent.click(screen.getByRole("button", { name: "더보기" }));
     await userEvent.click(screen.getByRole("menuitem", { name: "카메라 전환" }));
@@ -131,8 +126,8 @@ describe("SessionMoreMenu", () => {
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "더보기" }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "초대코드 공유" }));
-    expect(onShareInvite).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("menuitem", { name: "타이머" }));
+    expect(onOpenTimer).toHaveBeenCalledTimes(1);
   });
 
   it("메뉴 안을 누른 뒤에도 바깥을 한 번 누르면 메뉴가 닫힌다", async () => {
@@ -191,13 +186,13 @@ describe("SessionMoreMenu", () => {
   });
 
   it("키보드로도 항목을 고른다", async () => {
-    const { onShareInvite } = renderMenu();
+    const { onOpenTimer } = renderMenu();
 
     screen.getByRole("button", { name: "더보기" }).focus();
     await userEvent.keyboard("{Enter}");
     await userEvent.keyboard("{ArrowDown}{Enter}");
 
-    expect(onShareInvite).toHaveBeenCalledTimes(1);
+    expect(onOpenTimer).toHaveBeenCalledTimes(1);
   });
 
   it("hidden이면 버튼이 탭을 받지 않는다", () => {

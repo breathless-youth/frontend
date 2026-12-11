@@ -76,7 +76,7 @@ function micFailureNotice(result: Exclude<MicTurnOnResult, "on" | "cancelled">):
  * 앱을 떠나거나 세션이 끝나기 시작하면 꺼지고, 돌아와도 따라 켜지지 않아서 사용자가 켜지 않은 소리는 나가지 않는다.
  * 켜 둔 마이크의 트랙이 끊기거나 무음인 채로 남거나 통화가 끝나면 새 트랙을 얻어 모든 연결의 트랙을 바꾼다.
  * 사람별 음량과 소리 끄기는 이 기기에서만 먹히고 공부방을 나가면 사라진다.
- * 초대코드 방은 소리를 쓰지 않아서 마이크와 재생기를 만들지 않고, enabled는 처음 그릴 때 한 번만 읽는다.
+ * enabled가 거짓이면 마이크와 재생기를 만들지 않고, 이 값은 처음 그릴 때 한 번만 읽는다.
  */
 export function useRoomAudio({
   enabled,

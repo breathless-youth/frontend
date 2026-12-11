@@ -44,7 +44,7 @@ type RoomControlBarProps = {
    * 모달 메뉴가 열린 동안 바가 누름을 받으면 메뉴 뒤에서 버튼이 눌리고 바깥 누름으로 메뉴가 닫히지 않는다.
    */
   inactive?: boolean;
-  /** 카메라와 나가기 사이에 놓는 버튼이고 초대코드 방은 과목과 배경음, 그룹 공부방은 마이크, 타이머, 배경음 순서다. */
+  /** 카메라와 나가기 사이에 놓는 버튼이고 마이크, 타이머, 배경음 순서다. */
   children?: ReactNode;
   onToggleCamera: () => void;
   onExit: () => void;

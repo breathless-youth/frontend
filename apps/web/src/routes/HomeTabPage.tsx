@@ -259,7 +259,7 @@ function HomeContent({ userId }: { userId: number }) {
  * 시안대로 좌상단 D-Day 블록, 맞은편에 오늘의 플래너로 가는 버튼이다. D-Day API는 토큰 계약뿐이라 토큰
  * 출처가 없는 문서(구 앱 웹뷰·브라우저 단독)에는 예전 로고와 날짜를 그대로 둔다. 출처가 있는데 첫
  * `auth-token`이 아직이면 스켈레톤이다 — 구 헤더를 먼저 그렸다가 토큰이 오면 D-Day 블록으로 바꾸면
- * 헤더가 리플로우된다(`LiveRoomPage`와 같은 판단).
+ * 헤더가 리플로우된다(`GroupRoomPage`와 같은 판단).
  */
 function HomeHeaderLead({
   userId,

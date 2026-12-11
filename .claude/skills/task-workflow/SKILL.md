@@ -59,6 +59,47 @@ description: (팀 공용판) Jira 티켓 확인·생성부터 브랜치·워크�
 - **설명하는 부분과 관련 코드의 핵심을 나란히 보여준다**. 동작을 설명한 문단 옆에 그 동작을 만드는
   코드의 핵심 부분(함수·조건문·핵심 몇 줄)을 같이 놓는다. 설명만 있으면 실제로 그렇게 동작하는지
   확인할 길이 없다.
+- **페이지는 archify explainer로 만든다**(아래 archify 도식 절). 결론을 맨 앞에 두고 패널 하나에
+  질문 하나를 다룬다. 위 규칙들은 explainer 안에서 지킨다 — 단계 설명 패널 옆에 코드 발췌를 두고,
+  흐름은 패널 안의 archify 도식으로 보여 준다.
+- 만든 HTML은 절대 경로 링크로 알려 준다. archify가 없으면 HTML을 직접 쓴다.
+
+### archify 도식
+
+코드 동작을 설명하는 도식(웹 도식화 페이지, 6번 결과 보고 도식, 7번 PR 도식)은 `archify` 스킬로
+만든다. 실제 코드를 근거로 그리고, 레이아웃 검사와 브라우저 검사를 통과한 HTML 한 파일로 남는다.
+용량이 커서(약 25MB) 저장소에 넣지 않고 각자 전역으로 설치한다.
+
+- **설치 확인**: `ls ~/.claude/skills/archify/bin/archify.mjs`. 없으면 아래 명령을 보여 주고
+  승인받아 설치한 뒤 `node ~/.claude/skills/archify/bin/archify.mjs doctor`가 `Archify is ready.`를
+  내는지 본다. 설치를 원치 않으면 6번은 아스키·mermaid, 웹 도식화는 직접 쓴 HTML로 돌아간다.
+  ```bash
+  npx -y skills@1.10.1 add https://github.com/tt-a1i/archify/tree/9045d28304f325409b5170198633bb653fc203b9 --skill archify --skill archify-pr --agent claude-code --global --copy --yes
+  ```
+  CLI는 npm 버전, archify는 커밋 SHA(v3.3.5 태그가 가리키는 커밋)로 고정한다. 태그는 다른 커밋으로
+  옮겨질 수 있어 쓰지 않는다. 올릴 때는 이 명령의 두 값을 바꾸는 변경으로 남긴다.
+- `Skill` 목록에 `archify`·`archify-pr`가 있으면 invoke하고, 없으면(설치 직후 세션)
+  `~/.claude/skills/<이름>/SKILL.md`를 직접 읽고 따른다.
+- **출력 폴더는 저장소 밖에 둔다**: `~/.archify/<저장소>/BY-N/<유형>-<슬러그>-<YYYYMMDD-HHMMSS>/`.
+  티켓이 없는 작업(`[chore]`·`[release]`)은 `BY-N` 자리에 브랜치 이름의 `/`를 `-`로 바꿔 쓴다.
+  archify 기본값은 작업 폴더 안 `.archify/`인데, 워크트리 안에 생기면 `git add -A` 한 번에 커밋으로
+  샌다.
+- 본문·노드 이름·라벨은 한국어로 쓰고 `doc-writing` 규칙을 그대로 적용한다.
+- **도식 유형은 설명할 질문으로 고른다.**
+
+| 설명할 것 | 유형 |
+|---|---|
+| 누가 누구를 부르는지(요청·응답, 이벤트 순서) | `sequence` |
+| 상태가 어떻게 바뀌는지(대기·진행·완료, 재시도) | `lifecycle` |
+| 처리 단계와 분기 | `workflow` |
+| 모듈·화면·서버의 관계 | `architecture` |
+| 데이터가 어디서 어디로 흐르는지 | `dataflow` |
+
+  애매하면 `node ~/.claude/skills/archify/bin/archify.mjs guide "<상황>" --json`으로 고른다.
+- **코드 발췌(`@code`)는 커밋된 내용만 가져온다.** 커밋 전(5-2 승인 대기 중)에 만들면 이전 코드를
+  보여 주므로, 그때는 일반 코드 블록에 핵심 몇 줄을 옮겨 적고 커밋한 뒤 다시 만들 때 `@code`로
+  바꾼다. 실제 코드를 근거로 그릴 때는 `finalize`에 `--repo-root <워크트리>`를 꼭 넘긴다.
+- `finalize`가 0이 아닌 코드로 끝나면 실패다. 고쳐서 다시 돌리고, 실패한 채로 링크를 주지 않는다.
 
 ---
 
@@ -234,8 +275,16 @@ description: (팀 공용판) Jira 티켓 확인·생성부터 브랜치·워크�
 ### 6. 작업 내용 도식화 및 요약 제출
 
 - PR 전 사용자에게 작업 수행 결과를 이해하기 쉽게 정리하여 보고한다:
-  - **구조/흐름 도식화** (텍스트 아스키 다이어그램 또는 mermaid 구조도)
+  - **구조/흐름 도식화** (아래 6-0 게이트를 거친다)
   - 검증 결과(테스트/typecheck/lint)는 실행한 실제 출력 기준으로만 보고한다 — 실행 없이 "통과할 것"이라고 쓰지 않는다.
+- **[6-0 도식 승인]** 구조·흐름 도식을 archify로 만들지 유형과 대상을 한 줄로 제안하고 승인받는다.
+  ```text
+  이번 변경을 archify workflow 도식으로 만들까요? (대상: 공간 장면 전환 흐름)
+  ```
+  - 승인하면 위 archify 도식 절에 따라 도식을 만들고, 대화창에는 결론 몇 줄과 HTML 절대 경로 링크를 남긴다.
+  - 거절하거나 archify가 없으면 텍스트 아스키 또는 mermaid로 그린다.
+  - 같은 보고에서 웹 도식화(explainer)도 승인받았으면 이 도식을 explainer 패널 안에 넣고 따로 만들지
+    않는다.
 - **[6-1 직접 검증 승인]** 예를 들어 프론트엔드 작업이 포함된 경우, 화면 검증 방식(브라우저, 에뮬레이터, Expo Go 등)을 제안하고 **사용자의 승인을 받은 후** 검증을 진행한다.
 - **[6-2 실기기 검증은 QR로]** Expo Go 실기기 검증 시 사용자에게 `exp://` URL을 손으로 입력하게 하지 않는다 — 반드시 QR을 제공한다.
   - 기본: 대화형 터미널 창을 열어 Metro를 띄우면 네이티브 QR이 표시된다.
@@ -257,6 +306,24 @@ description: (팀 공용판) Jira 티켓 확인·생성부터 브랜치·워크�
   - **Draft PR 생성 시 현재 세션 사용자 계정을 assignee로 자동 지정한다**(`gh pr create --assignee @me`). 지정한 뒤 사용자에게 지정했음을 알린다.
   - PR 본문도 티켓과 마찬가지로 **전문을 응답에 펼쳐 보여주고** 승인받는다.
   - 본문 구조는 `doc-writing` 스킬의 PR 본문 절을 따른다. 초안은 AI가 써도 본문의 책임은 사람에게 있으므로 올린 뒤 직접 읽고 고친다.
+- **[7-1 archify PR 도식]** Draft PR을 만든 뒤 `archify-pr`의 판정을 돌린다.
+  `~/.claude/skills/archify-pr/bin/archify-pr.mjs`가 없으면 archify 도식 절의 명령으로 설치를 제안하고, 원치
+  않으면 이 단계를 건너뛴다.
+  ```bash
+  P=~/.claude/skills/archify-pr/bin/archify-pr.mjs
+  node $P pr preflight --repo-root <워크트리> --base origin/<base> --head HEAD --init ~/.archify/<저장소>/BY-N/pr-pack-<YYYYMMDD-HHMMSS> --json
+  ```
+  - `materiality.shouldOffer`가 false면 아무 말 없이 넘어간다.
+  - true면(여러 모듈에 걸친 구조 변경, 비동기·상태 전이 변경, 스키마·공개 API 변경) 이 diff에서
+    읽기 어려운 부분과 도식이 주는 이점을 세 줄 이내로 말하고 첨부를 제안한다. 거절하면 다시 묻지
+    않는다.
+  - 승인하면 `archify-pr` 스킬의 `references/pr-workflow.md`대로 pack을 만들고 **PR 본문**에 붙인다
+    (`--target body`). `pr attach ... --dry-run`의 결과를 먼저 보여 준 뒤 실제로 붙인다. 이미지가
+    GitHub `user-attachments`로 올라가는 외부 게시라 이 승인은 생략하지 않는다.
+  - 첨부는 본문의 `<!-- archify-pr-pack:start/end -->` 블록 안에만 들어가고, 다시 돌려도 손으로 고친
+    본문은 그대로 남는다.
+  - 도식은 첨부 시점의 PR head 기준이다. 이후 push로 head가 바뀌어 흐름이 달라졌으면 다시 만들어
+    붙인다.
 
 ### 8. PR 제출 및 봇 리뷰 대응
 

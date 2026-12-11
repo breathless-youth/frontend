@@ -19,20 +19,19 @@
 
 ## `apps/web` 소유 화면
 
-| ID        | 화면                        | 구현                                 | 경로                          |
-| --------- | --------------------------- | ------------------------------------ | ----------------------------- |
-| S1        | 홈                          | `src/routes/HomeTabPage.tsx`         | `/home`                       |
-| S5        | 공부 기록                   | `src/routes/RecordsPage.tsx`         | `/records`                    |
-| S6        | 설정                        | `src/routes/SettingsPage.tsx`        | `/settings`                   |
-| S3-1~S3-8 | 싱글 세션(프리뷰~자동 종료) | `src/routes/RoomPage.tsx`            | `/room/:id`                   |
-| S4        | 공부 결과                   | `src/routes/ResultPage.tsx`          | `/room/:id/result`            |
-| S9-1      | 소셜 홈                     | `src/routes/SocialHomePage.tsx`      | `/social`                     |
-| S9-2      | 초대코드 공유               | `src/routes/InviteCodeSharePage.tsx` | `/social/code`                |
-| S9-3      | 초대코드 입력               | `src/routes/InviteCodeJoinPage.tsx`  | `/social/join`                |
-| S9-4~7    | 소셜 룸(자동 그리드)        | `src/routes/LiveRoomPage.tsx`        | `/social/room/:roomId`        |
-| -         | 소셜 룸 결과                | `src/routes/ResultPage.tsx`          | `/social/room/:roomId/result` |
-| S7-18     | 프로필 설정                 | `src/routes/ProfilePage.tsx`         | `/profile`                    |
-| -         | 인터뷰 신청 폼              | `src/routes/InterviewFormPage.tsx`   | `/interview`                  |
+| ID        | 화면                        | 구현                               | 경로                                  |
+| --------- | --------------------------- | ---------------------------------- | ------------------------------------- |
+| S1        | 홈                          | `src/routes/HomeTabPage.tsx`       | `/home`                               |
+| S5        | 공부 기록                   | `src/routes/RecordsPage.tsx`       | `/records`                            |
+| S6        | 설정                        | `src/routes/SettingsPage.tsx`      | `/settings`                           |
+| S3-1~S3-8 | 싱글 세션(프리뷰~자동 종료) | `src/routes/RoomPage.tsx`          | `/room/:id`                           |
+| S4        | 공부 결과                   | `src/routes/ResultPage.tsx`        | `/room/:id/result`                    |
+| S9-1      | 그룹 탭                     | `src/routes/GroupTabPage.tsx`      | `/social`                             |
+| S9-3      | 초대 링크 앱 열기 안내      | `src/routes/OpenInAppPage.tsx`     | `/social/join`(표시 없을 때)          |
+| -         | 그룹 공부방                 | `src/routes/GroupRoomPage.tsx`     | `/social/groups/:groupId/room`        |
+| -         | 그룹 공부방 결과            | `src/routes/ResultPage.tsx`        | `/social/groups/:groupId/room/result` |
+| S7-18     | 프로필 설정                 | `src/routes/ProfilePage.tsx`       | `/profile`                            |
+| -         | 인터뷰 신청 폼              | `src/routes/InterviewFormPage.tsx` | `/interview`                          |
 
 - S3-1~S3-8은 한 화면 트리가 세션 상태와 표시 모드, 가로 브레이크포인트에 따라 바뀌어 그린다.
 - 문의(`/contact`), 이용약관(`/terms`), 개인정보처리방침(`/privacy`), 오픈소스 라이선스(`/licenses`)도 웹 화면이다.

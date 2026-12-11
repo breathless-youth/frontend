@@ -39,7 +39,6 @@ export function RoomGrid({
   myVideo,
   remoteStreams,
   selfSurfaceRef,
-  variant = "invite",
   tileExtras,
   capsuleShown = false,
   barHidden = false,
@@ -49,7 +48,6 @@ export function RoomGrid({
   myVideo: ReactNode;
   remoteStreams: ReadonlyMap<number, MediaStream>;
   selfSurfaceRef: RefObject<HTMLDivElement | null>;
-  variant?: "invite" | "group";
   /** 그룹 공부방 타일에만 더하는 메뉴 버튼, 말하는 중, 마이크, 차단 표시 */
   tileExtras?: (
     member: RoomMember,
@@ -60,12 +58,10 @@ export function RoomGrid({
    * 아래 바가 내려가 있다.
    *
    * 내려가 있는 동안 모든 타일의 목표 문구를 함께 내린다.
-   * 초대코드 방과 그룹 공부방 모두에 적용한다.
    */
   barHidden?: boolean;
 }) {
-  const group = variant === "group";
-  const reserveCapsule = group && capsuleShown;
+  const reserveCapsule = capsuleShown;
   const gridRef = useRef<HTMLDivElement>(null);
   /** 격자 칸 크기(여백 제외). 폭 600 이상 창의 타일 한 변을 정한다. */
   const [space, setSpace] = useState<{ width: number; height: number } | null>(null);
@@ -142,15 +138,14 @@ export function RoomGrid({
     <div
       ref={gridRef}
       data-testid="room-grid"
-      data-variant={variant}
       data-capsule-reserved={reserveCapsule || undefined}
       className={cn(
         "flex grow flex-col overflow-y-auto",
-        group ? "px-4" : "px-1",
-        // 세로는 위로 시간 글자와 과목 알약, 아래로 바 자리를 늘 비워 둔다.
-        // 위는 총 줄이 보일 때의 높이라 조작이 숨어 알약이 올라가도 타일이 움직이지 않는다.
+        "px-4",
+        // 세로는 위로 위쪽 조작 줄, 아래로 바 자리를 늘 비워 둔다.
+        // 위는 총 줄이 보일 때의 높이라 조작이 숨어도 타일이 움직이지 않는다.
         // 아래는 바 오프셋과 같은 max라 아래 안전 영역이 없는 기기에서도 바가 타일에 닿지 않는다.
-        // 위아래 4px은 타일이 알약과 바에 붙어 보이지 않게 띄운 값이다.
+        // 위아래 4px은 타일이 위쪽 줄과 바에 붙어 보이지 않게 띄운 값이다.
         "pt-[calc(env(safe-area-inset-top)+96px)]",
         reserveCapsule
           ? "pb-[calc(max(calc(env(safe-area-inset-bottom)+76px),86px)+60px)]"
@@ -210,7 +205,7 @@ export function RoomGrid({
             }
             // 세로 크기는 비율에 맡기지 않고 두 변을 직접 정한다.
             // iOS는 가로에서 높이로 정한 타일을 세로로 돌리면 비율로 높이를 다시 계산하지 않아 높이가 0으로 남는다.
-            // 폭 예산은 좌우 px-1을 뺀 100dvw-8px이고, 좌우 40px 여백은 100dvw-80px이다.
+            // 좌우 40px 여백은 100dvw-80px이다.
             // 그룹 공부방은 좌우 px-4와 간격 4px을 뺀 100dvw-36px을 둘로 나눠 2열이 폭에 꼭 맞는다.
             className={cn(
               "aspect-square",
@@ -226,15 +221,11 @@ export function RoomGrid({
                     ? "size-[min(calc(100dvw-80px),calc((100dvh-env(safe-area-inset-top)-max(calc(env(safe-area-inset-bottom)+76px),86px)-160px)/2))]"
                     : "size-[min(calc(100dvw-80px),calc((100dvh-env(safe-area-inset-top)-max(calc(env(safe-area-inset-bottom)+76px),86px)-100px)/2))]"
                   : allMembers.length <= 4
-                    ? group
-                      ? "size-[calc((100dvw-36px)/2)]"
-                      : "size-[calc((100dvw-8px)*0.47-2px)]"
+                    ? "size-[calc((100dvw-36px)/2)]"
                     : // 낮은 기기에서 3행이 띠를 넘어 스크롤되지 않게 띠를 셋으로 나눈 높이로 묶는다.
-                      group
-                      ? reserveCapsule
-                        ? "size-[min(calc((100dvw-36px)/2),calc((100dvh-env(safe-area-inset-top)-max(calc(env(safe-area-inset-bottom)+76px),86px)-164px)/3))]"
-                        : "size-[min(calc((100dvw-36px)/2),calc((100dvh-env(safe-area-inset-top)-max(calc(env(safe-area-inset-bottom)+76px),86px)-104px)/3))]"
-                      : "size-[min(calc((100dvw-8px)*0.47-2px),calc((100dvh-env(safe-area-inset-top)-max(calc(env(safe-area-inset-bottom)+76px),86px)-104px)/3))]",
+                      reserveCapsule
+                      ? "size-[min(calc((100dvw-36px)/2),calc((100dvh-env(safe-area-inset-top)-max(calc(env(safe-area-inset-bottom)+76px),86px)-164px)/3))]"
+                      : "size-[min(calc((100dvw-36px)/2),calc((100dvh-env(safe-area-inset-top)-max(calc(env(safe-area-inset-bottom)+76px),86px)-104px)/3))]",
               "landscape-compact:w-auto",
               // 가로에서 캡슐이 뜨면 위 여백 12px과 캡슐 띠를 뺀 높이도 넘지 않는다.
               allMembers.length <= 2

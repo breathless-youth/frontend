@@ -17,7 +17,6 @@ export interface RoomSessionFlags {
  * 공부방 세션 상태에서 카메라, 송신, 감지, 휴식 값 고르기
  *
  * 뽀모도로 휴식은 측정만 멈추고 카메라는 그대로 두어서 카메라를 끈 일시정지와 따로 본다.
- * 초대코드 방에는 휴식이 없어서 두 값 모두 지금처럼 일시정지 여부와 같다.
  */
 export function roomSessionFlags(state: SessionState): RoomSessionFlags {
   const cameraHeld = isSessionHeld(state);

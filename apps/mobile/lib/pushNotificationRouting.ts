@@ -69,7 +69,7 @@ function normalizeRoute(route: string): string | null {
  * 웹 전용 경로를 담당 탭으로 보내는 표
  *
  * 탭 웹뷰가 경로와 쿼리를 그대로 열도록 `path`·`at` 파라미터로 넘긴다(초대코드가 소셜 탭으로 가는 방식).
- * 여기 없는 웹 경로는 홈으로 간다. 세션 화면(`/room/:id`·`/social/room/:id`)은 푸시로 열면 빈 세션이 뜨므로 넣지 않는다.
+ * 여기 없는 웹 경로는 홈으로 간다. 세션 화면(`/room/:id`)은 푸시로 열면 빈 세션이 뜨므로 넣지 않는다.
  * 공부방(`/social/groups/{id}/room`)도 같은 이유로 접두사 표에서 뺀다.
  */
 const WEB_PATH_TAB: Readonly<Record<string, string>> = {
@@ -85,7 +85,6 @@ const WEB_PATH_TAB: Readonly<Record<string, string>> = {
   "/timelapse-settings": "/(tabs)/settings",
   "/profile": "/(tabs)/settings",
   "/social": "/(tabs)/social",
-  "/social/code": "/(tabs)/social",
   "/blocks": "/(tabs)/settings",
 };
 

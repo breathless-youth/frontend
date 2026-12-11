@@ -86,14 +86,14 @@ describe("apiFetch — 엔드포인트가 버전을 정한다", () => {
 
   it("토큰 출처가 없으면 그 엔드포인트의 구 계약 버전을 보낸다", async () => {
     const mocked = mockFetch();
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(sentHeaders(mocked).get("API-Version")).toBe("1");
   });
 
   it("호출부가 넘긴 다른 헤더와 method를 보존한다", async () => {
     const mocked = mockFetch();
     await apiFetch("/api/rooms", {
-      endpoint: "roomCreate",
+      endpoint: "rtcStats",
       method: "POST",
       headers: { "Content-Type": "application/json" },
     });
@@ -106,7 +106,7 @@ describe("apiFetch — 엔드포인트가 버전을 정한다", () => {
 
   it("endpoint는 fetch로 넘어가지 않는다", async () => {
     const mocked = mockFetch();
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     const [, init] = mocked.mock.calls[0] as [string, RequestInit & { endpoint?: unknown }];
     expect(init.endpoint).toBeUndefined();
   });
@@ -114,14 +114,14 @@ describe("apiFetch — 엔드포인트가 버전을 정한다", () => {
   it("호출부가 API-Version을 직접 넣어도 엔드포인트 값이 이긴다", async () => {
     // 버전의 원천은 레지스트리 하나다. 호출부가 고를 수 있게 두면 원천이 둘이 된다.
     const mocked = mockFetch();
-    await apiFetch("/api/rooms", { endpoint: "roomCreate", headers: { "API-Version": "2" } });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats", headers: { "API-Version": "2" } });
     expect(sentHeaders(mocked).get("API-Version")).toBe("1");
   });
 
   it("Request 입력의 헤더를 보존하고 엔드포인트 버전을 더한다", async () => {
     const mocked = mockFetch();
     await apiFetch(new Request("https://api.test/api/rooms", { headers: { "X-Trace": "abc" } }), {
-      endpoint: "roomCreate",
+      endpoint: "rtcStats",
     });
     const headers = sentHeaders(mocked);
     expect(headers.get("X-Trace")).toBe("abc");
@@ -179,7 +179,7 @@ describe("API-Version과 토큰", () => {
   it("토큰 출처가 있으면 현재 계약 버전을 보낸다", async () => {
     mocks.source = fakeSource("a1");
     const mocked = mockFetch();
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     const headers = sentHeaders(mocked);
     expect(headers.get("Authorization")).toBe("Bearer a1");
     expect(headers.get("API-Version")).toBe("2");
@@ -188,7 +188,7 @@ describe("API-Version과 토큰", () => {
   it("출처가 있으면 토큰이 아직 없어도 현재 계약이다 — 버전은 문서의 계약이지 자격증명 유무가 아니다", async () => {
     mocks.source = fakeSource(null);
     const mocked = mockFetch();
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     const headers = sentHeaders(mocked);
     expect(headers.get("Authorization")).toBeNull();
     expect(headers.get("API-Version")).toBe("2");
@@ -197,7 +197,7 @@ describe("API-Version과 토큰", () => {
   it("401 뒤 갱신해 재시도해도 버전은 그대로다 — 같은 엔드포인트라 같은 계약이다", async () => {
     mocks.source = fakeSource(null, "a2");
     const { mocked, seen } = mockFetchCapturingEachCall([401, 200]);
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(mocked).toHaveBeenCalledTimes(2);
     expect(seen[0]).toEqual({ version: "2", auth: null });
     expect(seen[1]).toEqual({ version: "2", auth: "Bearer a2" });
@@ -256,7 +256,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
 
   it("출처가 없으면 헤더 없이 한 번 보낸다 — 브라우저 단독·구버전 셸의 오늘 동작", async () => {
     mockedFetch.mockResolvedValue(status(200));
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(mockedFetch).toHaveBeenCalledTimes(1);
     expect(authOf(0)).toBeNull();
   });
@@ -264,7 +264,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
   it("첫 토큰을 기다렸다가 Authorization: Bearer를 붙인다", async () => {
     mocks.source = fakeSource("a1");
     mockedFetch.mockResolvedValue(status(200));
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(authOf(0)).toBe("Bearer a1");
   });
 
@@ -272,7 +272,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     const source = fakeSource("a1");
     mocks.source = source;
     mockedFetch.mockResolvedValue(status(200));
-    await apiFetch("https://evil.example/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("https://evil.example/api/rooms", { endpoint: "rtcStats" });
     expect(authOf(0)).toBeNull();
     // 첫 토큰 대기(최대 3초)도 하지 않는다
     expect(source.getAccessToken).not.toHaveBeenCalled();
@@ -281,7 +281,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
   it("다른 origin Request 입력에도 토큰을 싣지 않는다", async () => {
     mocks.source = fakeSource("a1");
     mockedFetch.mockResolvedValue(status(200));
-    await apiFetch(new Request("https://evil.example/api/rooms"), { endpoint: "roomCreate" });
+    await apiFetch(new Request("https://evil.example/api/rooms"), { endpoint: "rtcStats" });
     expect(authOf(0)).toBeNull();
   });
 
@@ -290,14 +290,14 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     mockedFetch.mockResolvedValue(status(200));
     // iframe에서 만든 Request는 이 realm의 Request 인스턴스가 아니다. url만 가진 객체로 흉내 낸다.
     const foreignRealmRequest = { url: "https://evil.example/api/rooms" } as unknown as Request;
-    await apiFetch(foreignRealmRequest, { endpoint: "roomCreate" });
+    await apiFetch(foreignRealmRequest, { endpoint: "rtcStats" });
     expect(authOf(0)).toBeNull();
   });
 
   it("URL을 해석할 수 없으면 다른 origin으로 본다 — fail-closed", async () => {
     mocks.source = fakeSource("a1");
     mockedFetch.mockResolvedValue(status(200));
-    await apiFetch("http://[bad/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("http://[bad/api/rooms", { endpoint: "rtcStats" });
     expect(authOf(0)).toBeNull();
   });
 
@@ -305,7 +305,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     const source = fakeSource("a1");
     mocks.source = source;
     mockedFetch.mockResolvedValue(status(401));
-    const res = await apiFetch("https://evil.example/api/rooms", { endpoint: "roomCreate" });
+    const res = await apiFetch("https://evil.example/api/rooms", { endpoint: "rtcStats" });
     expect(res.status).toBe(401);
     expect(mockedFetch).toHaveBeenCalledTimes(1);
     expect(source.refresh).not.toHaveBeenCalled();
@@ -314,14 +314,14 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
   it("같은 origin을 절대 URL로 넘겨도 토큰을 붙인다", async () => {
     mocks.source = fakeSource("a1");
     mockedFetch.mockResolvedValue(status(200));
-    await apiFetch(`${location.origin}/api/rooms`, { endpoint: "roomCreate" });
+    await apiFetch(`${location.origin}/api/rooms`, { endpoint: "rtcStats" });
     expect(authOf(0)).toBe("Bearer a1");
   });
 
   it("토큰이 null이면 헤더 없이 보낸다", async () => {
     mocks.source = fakeSource(null);
     mockedFetch.mockResolvedValue(status(200));
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(authOf(0)).toBeNull();
   });
 
@@ -330,7 +330,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     mockedFetch.mockResolvedValueOnce(status(401)).mockResolvedValueOnce(status(200));
     const controller = new AbortController();
     const res = await apiFetch("/api/rooms", {
-      endpoint: "roomCreate",
+      endpoint: "rtcStats",
       method: "POST",
       body: '{"x":1}',
       signal: controller.signal,
@@ -347,7 +347,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     const source = fakeSource("a1", "a2");
     mocks.source = source;
     mockedFetch.mockResolvedValue(status(401));
-    const res = await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    const res = await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(res.status).toBe(401);
     expect(mockedFetch).toHaveBeenCalledTimes(2);
     expect(source.refresh).toHaveBeenCalledTimes(1);
@@ -356,11 +356,11 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
   it("갱신이 실패(null)하거나 같은 토큰이면 재시도 없이 401을 돌려준다", async () => {
     mocks.source = fakeSource("a1", null);
     mockedFetch.mockResolvedValue(status(401));
-    await expect(apiFetch("/api/rooms", { endpoint: "roomCreate" })).resolves.toMatchObject({
+    await expect(apiFetch("/api/rooms", { endpoint: "rtcStats" })).resolves.toMatchObject({
       status: 401,
     });
     mocks.source = fakeSource("a1", "a1");
-    await expect(apiFetch("/api/rooms", { endpoint: "roomCreate" })).resolves.toMatchObject({
+    await expect(apiFetch("/api/rooms", { endpoint: "rtcStats" })).resolves.toMatchObject({
       status: 401,
     });
     expect(mockedFetch).toHaveBeenCalledTimes(2);
@@ -370,7 +370,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     const source = fakeSource("a1", "a3", "a2");
     mocks.source = source;
     mockedFetch.mockResolvedValueOnce(status(401)).mockResolvedValueOnce(status(200));
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(source.refresh).not.toHaveBeenCalled();
     expect(authOf(1)).toBe("Bearer a2");
   });
@@ -382,7 +382,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     const controller = new AbortController();
     controller.abort();
     await expect(
-      apiFetch("/api/rooms", { endpoint: "roomCreate", signal: controller.signal }),
+      apiFetch("/api/rooms", { endpoint: "rtcStats", signal: controller.signal }),
     ).resolves.toMatchObject({
       status: 401,
     });
@@ -399,7 +399,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     });
     mocks.source = source;
     mockedFetch.mockResolvedValue(status(401));
-    const res = await apiFetch("/api/rooms", { endpoint: "roomCreate", signal: controller.signal });
+    const res = await apiFetch("/api/rooms", { endpoint: "rtcStats", signal: controller.signal });
     expect(res.status).toBe(401);
     expect(mockedFetch).toHaveBeenCalledTimes(1);
     expect(source.refresh).toHaveBeenCalledTimes(1);
@@ -420,7 +420,7 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     });
     mocks.source = source;
     mockedFetch.mockResolvedValue(status(401));
-    const res = await apiFetch(req, { endpoint: "roomCreate" });
+    const res = await apiFetch(req, { endpoint: "rtcStats" });
     expect(res.status).toBe(401);
     expect(mockedFetch).toHaveBeenCalledTimes(1);
     expect(source.refresh).toHaveBeenCalledTimes(1);
@@ -439,8 +439,8 @@ describe("apiFetch — Bearer 부착과 401 재시도", () => {
     );
 
     const pending = Promise.all([
-      apiFetch("/api/a", { endpoint: "roomCreate" }),
-      apiFetch("/api/b", { endpoint: "roomJoin" }),
+      apiFetch("/api/a", { endpoint: "rtcStats" }),
+      apiFetch("/api/b", { endpoint: "stats" }),
       apiFetch("/api/c", { endpoint: "profile" }),
     ]);
     await vi.waitFor(() =>
@@ -643,25 +643,25 @@ describe("apiFetch — 응답 시간 표본", () => {
 
   it("우리 API의 성공 응답은 응답 시간을 남긴다", async () => {
     mockedFetch.mockResolvedValue(status(200));
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(mocks.finishApiLatency).toHaveBeenCalledTimes(1);
   });
 
   it("실패 응답은 남기지 않는다", async () => {
     mockedFetch.mockResolvedValue(status(500));
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(mocks.finishApiLatency).not.toHaveBeenCalled();
   });
 
   it("다른 주소로 간 요청은 남기지 않는다", async () => {
     mockedFetch.mockResolvedValue(status(200));
-    await apiFetch("https://example.com/x", { endpoint: "roomCreate" });
+    await apiFetch("https://example.com/x", { endpoint: "rtcStats" });
     expect(mocks.finishApiLatency).not.toHaveBeenCalled();
   });
 
   it("네트워크 오류는 남기지 않는다", async () => {
     mockedFetch.mockRejectedValue(new TypeError("Failed to fetch"));
-    await expect(apiFetch("/api/rooms", { endpoint: "roomCreate" })).rejects.toThrow();
+    await expect(apiFetch("/api/rooms", { endpoint: "rtcStats" })).rejects.toThrow();
     expect(mocks.finishApiLatency).not.toHaveBeenCalled();
   });
 
@@ -675,7 +675,7 @@ describe("apiFetch — 응답 시간 표본", () => {
       subscribe: () => () => {},
     };
     mockedFetch.mockResolvedValueOnce(status(401)).mockResolvedValueOnce(status(200));
-    await apiFetch("/api/rooms", { endpoint: "roomCreate" });
+    await apiFetch("/api/rooms", { endpoint: "rtcStats" });
     expect(mockedFetch).toHaveBeenCalledTimes(2);
     expect(mocks.finishApiLatency).toHaveBeenCalledTimes(1);
   });

@@ -4,7 +4,7 @@ import { MIN_RECORDED_FOCUS_SEC } from "@/features/study-session/formatDuration"
 import type { SessionEndReason } from "@/features/study-session/sessionState";
 import i18n from "@/lib/i18n";
 
-/** `home`은 공부방을 연 홈이고, 초대코드 방은 소셜 홈, 그룹 공부방은 그 그룹의 그룹 홈이다. */
+/** `home`은 공부방을 연 그 그룹의 그룹 홈이다. */
 export type LiveRoomDoneNavigation =
   { to: "result"; sessions: StudySessionResponse[] } | { to: "home" };
 

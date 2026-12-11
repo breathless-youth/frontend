@@ -139,7 +139,7 @@ export type RoomTileProps = {
   menuButton?: ReactNode;
   /** 말하는 중이면 초록 테두리로 감싼다. */
   speaking?: boolean;
-  /** 닉네임 옆 마이크 상태이고, 소리가 없는 초대코드 방은 넘기지 않아 그리지 않는다. */
+  /** 닉네임 옆 마이크 상태이고, 넘기지 않으면 그리지 않는다. */
   micOn?: boolean;
   /** 차단한 멤버는 카메라를 켜 둬도 영상 대신 프로필로 그린다. */
   blocked?: boolean;

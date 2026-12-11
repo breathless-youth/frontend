@@ -110,9 +110,8 @@ export function ResultPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const sessions = readSessions(location.state);
-  // 목적지는 라우터 state가 아니라 현재 경로에서 판단한다. state는 새로고침·딥링크·렌더러
-  // 사망 복원에서 사라질 수 있지만 경로는 남는다 — 소셜 결과 라우트인데 state가 없어 홈 탭으로
-  // 튕기던 문제를 막는다.
+  // 목적지는 라우터 state가 아니라 현재 경로에서 판단한다.
+  // state는 새로고침·딥링크·렌더러 사망 복원에서 사라질 수 있지만 경로는 남아서, 그룹 공부방 결과인데 state가 없어 홈 탭으로 튕기는 일을 막는다.
   const home = resolveHome(location.pathname);
   const userId = useUserId();
   const mascot = useReadyMascotLook(userId);
@@ -145,7 +144,7 @@ export function ResultPage() {
    * `postToNative`가 무동작이고 웹 폴백이 실제 복귀다.
    */
   useEffect(() => {
-    // navigate-home은 솔로 세션의 fullScreenModal을 닫는 신호다. 소셜 결과는 탭 웹뷰라
+    // navigate-home은 솔로 세션의 fullScreenModal을 닫는 신호다. 그룹 공부방 결과는 탭 웹뷰라
     // 모달이 없어 보내면 홈 탭으로 튕기므로, 앱 홈으로 되돌릴 때만 보낸다.
     if (sessions === null && home === "/home" && invite === null) {
       postToNative({ type: "navigate-home", atMs: Date.now() });
@@ -502,10 +501,11 @@ function isStudySession(value: unknown): value is StudySessionResponse {
 }
 
 /**
- * CTA가 돌아갈 홈을 현재 경로에서 정한다. 목적지는 솔로의 `/home`과 소셜의 `/social`,
- * 그룹 공부방의 그룹 홈이다. 소셜 결과 라우트(`/social/room/:id/result`)는 `/social`로,
- * 그룹 공부방 결과 라우트(`/social/groups/:id/room/result`)는 그 그룹 홈으로 보낸다. 경로는 state와
- * 달리 새로고침·복원에서도 사라지지 않아 단일 원천으로 삼는다.
+ * CTA가 돌아갈 홈을 현재 경로에서 정한다.
+ *
+ * 그룹 공부방 결과 라우트(`/social/groups/:id/room/result`)는 그 그룹 홈으로, 나머지는 솔로의 `/home`으로 보낸다.
+ * `/social/` 아래 다른 결과 경로는 지금 없지만 탭 웹뷰 밖으로 튕기지 않게 `/social`로 받아 둔다.
+ * 경로는 state와 달리 새로고침·복원에서도 사라지지 않아 단일 원천으로 삼는다.
  */
 function resolveHome(pathname: string): "/home" | "/social" | `/social/groups/${number}` {
   const group = /^\/social\/groups\/(\d+)\/room\/result$/.exec(pathname);

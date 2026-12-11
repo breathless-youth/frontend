@@ -199,16 +199,12 @@ describe("useInAppNotificationRelay 영어 화면", () => {
 });
 
 describe("isSessionRoute", () => {
-  it.each([
-    "/room/1",
-    "/room/1/result",
-    "/social/room/42",
-    "/social/room/42/result",
-    "/social/groups/10/room",
-    "/social/groups/10/room/result",
-  ])("%s는 세션 경로다", (path) => {
-    expect(isSessionRoute(path)).toBe(true);
-  });
+  it.each(["/room/1", "/room/1/result", "/social/groups/10/room", "/social/groups/10/room/result"])(
+    "%s는 세션 경로다",
+    (path) => {
+      expect(isSessionRoute(path)).toBe(true);
+    },
+  );
 
   it.each(["/home", "/social", "/social/groups/10", "/social/groups/10/applications"])(
     "%s는 세션 경로가 아니다",

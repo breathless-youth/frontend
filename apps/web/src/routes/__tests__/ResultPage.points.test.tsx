@@ -44,7 +44,7 @@ const session: StudySessionResponse = {
   events: [],
 };
 
-const PATHS = ["/room/7/result", "/social/room/42/result", "/social/groups/10/room/result"];
+const PATHS = ["/room/7/result", "/social/groups/10/room/result"];
 
 /** 움직임 줄이기를 켜서 결과 화면의 등장 연출을 기다리지 않게 한다. */
 function reduceMotion() {
@@ -74,7 +74,6 @@ function renderAt(
         <MemoryRouter initialEntries={[{ pathname: path, search, state: { sessions } }]}>
           <Routes>
             <Route path="/room/:id/result" element={<ResultPage />} />
-            <Route path="/social/room/:roomId/result" element={<ResultPage />} />
             <Route path="/social/groups/:groupId/room/result" element={<ResultPage />} />
             <Route path="/points" element={<p>상점 화면</p>} />
           </Routes>

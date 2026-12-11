@@ -75,14 +75,12 @@
     "resume": "Resume",
     "exit": "End session",
     "simpleModeToggle": "Simple Mode",
-    "subjectSelected": "Subject selected",
     "bar": "Session controls"
   },
   "moreMenu": {
     "trigger": "More",
     "flipCamera": "Switch camera",
     "help": "View guide",
-    "shareInvite": "Share invite code",
     "timer": "Timer",
     "viewStudy": "Show study time",
     "viewFocus": "Show focus time",

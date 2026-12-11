@@ -120,7 +120,6 @@ describe("pushTargetForRoute — 웹 경로를 담당 탭으로", () => {
     ["/points/accessories?item=42", "/(tabs)"],
     ["/profile", "/(tabs)/settings"],
     ["/timelapse-settings", "/(tabs)/settings"],
-    ["/social/code", "/(tabs)/social"],
     ["/ranking/records", "/(tabs)/ranking"],
   ])("웹 전용 경로 %s는 %s 탭에 path 파라미터로 연다", (route, pathname) => {
     expect(pushTargetForRoute(route, AT)).toEqual({
@@ -158,6 +157,7 @@ describe("pushTargetForRoute — 웹 경로를 담당 탭으로", () => {
   it.each([
     ["/room/1"],
     ["/social/room/9"],
+    ["/social/code"],
     ["/room/1/result"],
     ["/unknown"],
     ["/dev/webrtc-loopback"],

@@ -362,11 +362,6 @@ export interface StudyPeriodStatsResponse {
 }
 
 /**
- * 초대코드 룸 참여 API 계약 — 출처는 `.ai` 레포 `product/specs/BY-404-룸-참여.md`
- * (BE가 같은 명세로 구현 중). ⚠️ Swagger 등재 전이라 등재 후 대조가 필요한 잠정 계약이다.
- */
-
-/**
  * 공통 에러 응답 본문 `{ code, message }` — 화면 문구는 `code`로만 분기한다
  * (`message` 직출 금지, BY-404 명세 규칙).
  */
@@ -375,40 +370,11 @@ export interface ApiErrorBody {
   message?: string;
 }
 
-/** 방 생성 본문. 토큰 없는 요청(구 앱)에서만 보낸다. 토큰이 있으면 본문 없이 보낸다. */
-export interface RoomCreateRequest {
-  userId: number;
-}
-
-export interface RoomCreateResponse {
-  roomId: number;
-  inviteCode: string;
-  /** 빈 방 자동 소멸까지 남은 시간(초) */
-  emptyTtlSeconds: number;
-}
-
-/** 초대코드 입장 */
-export interface RoomJoinRequest {
-  /** 토큰 없는 요청(구 앱)에서만 싣는다. 토큰이 있으면 서버가 토큰에서 읽는다. */
-  userId?: number;
-  inviteCode: string;
-}
-
 /** RTCPeerConnection 설정용 ICE 서버 항목 — DOM `RTCIceServer` 미사용 */
 export interface IceServer {
   urls: string | string[];
   username?: string;
   credential?: string;
-}
-
-export interface RoomJoinResponse {
-  roomId: number;
-  /** true면 끊김 30초 유예 내 재입장 — 프리뷰 생략, 이전 카메라 상태 복원 */
-  graceRejoin: boolean;
-  /** graceRejoin=true일 때 이전 카메라 상태, 아니면 null */
-  cameraOn: boolean | null;
-  iceServers: IceServer[];
-  iceTtlSeconds: number;
 }
 
 /** WebRTC 연결 통계 보고 (BY-490 백엔드 명세). fire-and-forget. */
@@ -427,25 +393,6 @@ export interface RtcStatRequest {
   isFinal: boolean;
   at?: number;
 }
-
-/**
- * join 실패 코드 (2026-08-25 BY-436 백엔드 계약).
- *
- * 앞의 셋은 룸 전용 404다 — 종전에는 셋 다 같은 응답이라 화면이 구분할 수 없었다.
- * `ROOM_CLOSED`는 **방이 소멸한 뒤 10분 동안만** 내려오고, 그 뒤로는 같은 코드가
- * `INVITE_CODE_NOT_FOUND`로 바뀐다 — 두 코드가 같은 상황(전원 퇴장으로 사라진 방)을
- * 가리킬 수 있다는 뜻이라, 재입장 화면은 둘을 같은 문구로 다룬다(`joinErrorCopy.ts`).
- *
- * 뒤의 넷은 서버 공통 코드다. `CONFLICT`가 정원 초과(6명)를 뜻하는 것은 join에 한한다.
- */
-export type RoomJoinErrorCode =
-  | "INVITE_CODE_NOT_FOUND"
-  | "ROOM_CLOSED"
-  | "USER_NOT_FOUND"
-  | "BAD_REQUEST"
-  | "VALIDATION_FAILED"
-  | "CONFLICT"
-  | "INTERNAL_ERROR";
 
 /**
  * 과목 > 할 일 API 계약 (`/api/subjects`) — 토큰이 필요하지만 버전은 기본버전(`API-Version: 1`)이다.

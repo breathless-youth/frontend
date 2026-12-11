@@ -635,31 +635,9 @@ export function trackTimelapseShareTapped(input: {
  * 코드 관련 계측은 존재 여부(`has_code`)·결과(`reason`)까지만 싣는다.
  */
 
-/** 방 생성 성공 — 페이지뷰 근사(`/social/code` 진입)를 명시 이벤트로 대체한다. */
-export function trackSocialRoomCreated() {
-  if (!initialized) return;
-  track("social_room_created");
-}
-
-/** 방 생성 실패(2026-09-05) — `reason`은 입장 실패와 같은 규칙(서버 코드 / `HTTP_n` / `NETWORK_OR_UNKNOWN`). */
-export function trackSocialRoomCreateFailed(reason: string) {
-  if (!initialized) return;
-  track("social_room_create_failed", { reason });
-}
-
-/**
- * 초대코드 입장 실패. `reason`은 서버 에러 코드(`RoomJoinErrorCode`) 또는
- * `HTTP_{status}` / `NETWORK_OR_UNKNOWN` 폴백 — `joinError.joinErrorReason`이 만든다.
- * 실패 사유는 페이지뷰 퍼널로는 절대 보이지 않는, 초대 전환율 개선의 핵심 데이터다.
- */
-export function trackSocialRoomJoinFailed(reason: string) {
-  if (!initialized) return;
-  track("social_room_join_failed", { reason });
-}
-
 /**
  * 룸 입장(세션 마운트 직전). `grace_rejoin`은 유예 30초 내 재입장 여부다.
- * 그룹 공부방은 공개 여부를 알 때만 `visibility`를 싣고 초대코드 방은 싣지 않는다.
+ * 공개 여부는 그룹 홈 응답이 있을 때만 싣는다.
  */
 export function trackSocialRoomEntered(
   graceRejoin: boolean,
@@ -685,11 +663,11 @@ export interface SocialRoomExitedInput {
   /**
    * 함께한 시간
    *
-   * 내가 측정 중이고 나 말고 카메라를 켠 멤버가 한 명 이상 있던 초이며 그룹 공부방과 초대코드 방 모두 싣는다.
+   * 내가 측정 중이고 나 말고 카메라를 켠 멤버가 한 명 이상 있던 초이다.
    * 차단한 멤버, 휴식, 카메라를 꺼 멈춘 동안은 세지 않는다.
    */
   readonly togetherSec: number;
-  /** 그룹 공부방의 공개 여부이고 초대코드 방이거나 그룹 홈 응답이 없으면 뺀다. */
+  /** 그룹 공부방의 공개 여부이고 그룹 홈 응답이 없으면 뺀다. */
   readonly visibility?: GroupVisibilityProp;
 }
 
@@ -702,15 +680,6 @@ export function trackSocialRoomExited(input: SocialRoomExitedInput) {
     together_sec: input.togetherSec,
     ...(input.visibility === undefined ? {} : { visibility: input.visibility }),
   });
-}
-
-/**
- * 룸 재입장(자리 재예약) 실패 — `kind`는 `joinError.rejoinFailure`의 leave/retry 판정
- * 그대로다. 재입장 버그 계열(BY-437/443)의 실사용 영향을 여기서 잰다.
- */
-export function trackSocialRoomRejoinFailed(kind: "leave" | "retry", reason: string) {
-  if (!initialized) return;
-  track("social_room_rejoin_failed", { kind, reason });
 }
 
 /** 백그라운드 유예(30초) 초과로 세션이 자동 종료된 복귀 — BY-467 안내 개선의 분모다. */
@@ -874,25 +843,8 @@ export function trackAccountDeletionFailed(input: {
 
 /* ── 초대 루프 이벤트 (BY-472) ── */
 
-/**
- * 초대 공유 행동의 결과 — `shared`: OS 공유 시트(웹/브리지), `copied`: 클립보드
- * (share 미지원 폴백과 코드 복사 버튼 둘 다), `failed`: 둘 다 실패.
- * `source`는 초대코드 화면(`code_page`)인지 방 안 더보기 메뉴(`room_menu`)인지다.
- */
-export function trackInviteShared(
-  method: "shared" | "copied" | "failed",
-  source: "code_page" | "room_menu",
-) {
-  if (!initialized) return;
-  track("invite_shared", { method, source });
-  if (method !== "failed") setFlagOnce("invite_shared");
-}
-
-/** 초대코드 입력 화면 진입 — `has_code`면 초대 링크(`?code`) 경유. 공유→입장 전환율의 분모. */
-export function trackInviteLinkOpened(
-  hasCode: boolean,
-  inviteKind: "room" | "group" | "public" | "none",
-) {
+/** 초대 링크 앱 열기 안내 화면 진입 — `has_code`면 초대 링크(`?code`) 경유. 공유→입장 전환율의 분모. */
+export function trackInviteLinkOpened(hasCode: boolean, inviteKind: "group" | "public" | "none") {
   if (!initialized) return;
   track("invite_link_opened", { has_code: hasCode, invite_kind: inviteKind });
 }
@@ -2389,7 +2341,7 @@ export function trackErrorFallbackReloaded() {
   track("error_fallback_reloaded");
 }
 
-/** 전체 화면 라우트의 뒤로가기 헤더. `path`는 정제된 현재 경로(`/profile`·`/social/code` 등). */
+/** 전체 화면 라우트의 뒤로가기 헤더. `path`는 정제된 현재 경로(`/profile`·`/social/join` 등). */
 export function trackScreenBackPressed(path: string) {
   if (!initialized) return;
   track("screen_back_pressed", { path });
