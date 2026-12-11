@@ -5,7 +5,8 @@
     "service": "서비스",
     "support": "지원",
     "legal": "약관 · 정보",
-    "account": "계정"
+    "account": "계정",
+    "data": "데이터"
   },
   "rows": {
     "editProfile": "프로필 수정",
@@ -24,7 +25,8 @@
     "version": "버전 정보",
     "login": "로그인하기",
     "logout": "로그아웃",
-    "deleteAccount": "계정 삭제"
+    "deleteAccount": "계정 삭제",
+    "deleteData": "데이터 삭제"
   },
   "cameraPermission": {
     "tooltip": "권한은 시스템 설정에서 바꿀 수 있어요",
@@ -89,6 +91,14 @@
       "confirm": "삭제하기",
       "failed": "계정을 삭제하지 못했어요. 잠시 후 다시 시도해 주세요"
     }
+  },
+  "browserData": {
+    "caption": "공부 기록은 이 브라우저에 저장돼요. 다른 브라우저에서 열거나 쿠키를 지우면 기록이 이어지지 않아요.",
+    "title": "데이터를 삭제할까요?",
+    "description": "이 브라우저에 쌓인 공부 기록과 정보가 모두 삭제되고, 되돌릴 수 없어요.",
+    "confirm": "삭제하기",
+    "done": "데이터를 삭제했어요",
+    "otherTabStudying": "다른 탭에서 공부 중이에요. 공부를 마친 뒤 삭제해 주세요."
   },
   "timerBackground": {
     "title": "타이머 배경",

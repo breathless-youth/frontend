@@ -24,6 +24,7 @@ import { formatAppLockRowValue } from "@/features/app-lock/appLockSummary";
 import { useAppLockSettings } from "@/features/app-lock/useAppLockSettings";
 import { consumeProfileSavedNotice } from "@/features/profile/profileSavedNotice";
 import { AccountSection } from "@/features/settings/AccountSection";
+import { BrowserDataSection } from "@/features/settings/BrowserDataSection";
 import { PermissionRow } from "@/features/settings/PermissionRow";
 import { SettingsRow } from "@/features/settings/SettingsRow";
 import { SettingsSection } from "@/features/settings/SettingsSection";
@@ -313,6 +314,7 @@ export function SettingsPage() {
         </SettingsSection>
 
         <AccountSection />
+        <BrowserDataSection />
       </div>
     </main>
   );
