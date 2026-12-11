@@ -2,7 +2,8 @@ import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SessionMascot } from "../SessionMascot";
-import { distractionState } from "../../sessionState";
+import { MASCOT_CELL, popOutMascotCell } from "../mascotExpression";
+import { distractionState, pauseState } from "../../sessionState";
 
 const FOCUS = { kind: "FOCUS" } as const;
 const BOX_PX = 80;
@@ -81,6 +82,13 @@ describe("SessionMascot", () => {
     expect(cellOf(container)).toBe("1");
     rerender(<SessionMascot state={distractionState("SLEEP")} />);
     expect(cellOf(container)).toBe("4");
+  });
+
+  it("cellFor로 칸을 정하면 그 칸을 보인다", () => {
+    const { container } = render(
+      <SessionMascot state={pauseState("MANUAL")} cellFor={popOutMascotCell} />,
+    );
+    expect(cellOf(container)).toBe(String(MASCOT_CELL.silhouette));
   });
 
   it("첫 렌더에서는 표정 전환을 재생하지 않는다", () => {
@@ -321,6 +329,18 @@ describe("SessionMascot", () => {
         shift(5),
         shift(5),
       ]);
+    });
+
+    it("원래 문서가 숨어 있어도 다른 문서에 그려진 마스코트는 깜빡인다", () => {
+      hidden = true;
+      const other = document.implementation.createHTMLDocument();
+      Object.defineProperty(other, "hidden", { configurable: true, value: false });
+      const host = other.body.appendChild(other.createElement("div"));
+      render(<SessionMascot state={FOCUS} />, { container: host });
+
+      act(() => vi.advanceTimersByTime(6000));
+
+      expect(animate.mock.contexts).toContain(sheet(host));
     });
 
     it("숨은 동안에는 깜빡이지 않고 다시 보이면 깜빡임을 잡는다", () => {

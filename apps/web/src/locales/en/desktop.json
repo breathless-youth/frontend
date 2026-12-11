@@ -55,6 +55,14 @@
       "close": "Close timer panel"
     },
     "help": "Study guide",
+    "popOut": {
+      "toggle": "Pop out study status",
+      "expand": "Expand",
+      "collapse": "Collapse",
+      "focus": "Focusing",
+      "distract": "Auto-paused",
+      "pause": "Paused"
+    },
     "guide": {
       "welcomeTitle": "Welcome to FocusMakers",
       "welcomeBody": "Let's take a quick look at how it works.",

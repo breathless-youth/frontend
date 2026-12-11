@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import i18n from "@/lib/i18n";
 
-import { PcCameraWindow } from "../PcCameraWindow";
+import { PcCameraWindow, type PcCameraWindowProps } from "../PcCameraWindow";
 
 class Pointer extends MouseEvent {
   readonly pointerId: number;
@@ -15,7 +15,13 @@ class Pointer extends MouseEvent {
   }
 }
 
-function Harness({ onActivate = vi.fn() }: { onActivate?: () => void }) {
+function Harness({
+  onActivate = vi.fn(),
+  popOut,
+}: {
+  onActivate?: () => void;
+  popOut?: PcCameraWindowProps["popOut"];
+}) {
   const [expanded, setExpanded] = useState(false);
   const [hidden, setHidden] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -31,6 +37,7 @@ function Harness({ onActivate = vi.fn() }: { onActivate?: () => void }) {
         onHide={() => setHidden(true)}
         onActivate={onActivate}
         layer={10}
+        popOut={popOut}
       />
     </div>
   );
@@ -153,5 +160,32 @@ describe("PcCameraWindow", () => {
     fireEvent.pointerDown(cameraWindow(), { pointerId: 1, button: 0 });
 
     expect(onActivate).toHaveBeenCalled();
+  });
+
+  it("꺼내기 토글을 넘기면 버튼이 보이고 누르면 알린다", async () => {
+    const onToggle = vi.fn();
+    render(<Harness popOut={{ open: false, disabled: false, onToggle }} />);
+    const button = screen.getByRole("button", { name: i18n.t("desktop:session.popOut.toggle") });
+
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(button);
+
+    expect(onToggle).toHaveBeenCalled();
+  });
+
+  it("꺼낸 창이 열려 있으면 버튼이 눌린 모양이다", () => {
+    render(<Harness popOut={{ open: true, disabled: false, onToggle: vi.fn() }} />);
+
+    expect(
+      screen.getByRole("button", { name: i18n.t("desktop:session.popOut.toggle") }),
+    ).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("꺼내기 토글을 넘기지 않으면 버튼이 없다", () => {
+    render(<Harness />);
+
+    expect(
+      screen.queryByRole("button", { name: i18n.t("desktop:session.popOut.toggle") }),
+    ).toBeNull();
   });
 });

@@ -55,6 +55,14 @@
       "close": "타이머 패널 닫기"
     },
     "help": "공부 도움말",
+    "popOut": {
+      "toggle": "공부 상태 꺼내기",
+      "expand": "펼치기",
+      "collapse": "접기",
+      "focus": "집중 중",
+      "distract": "자동 멈춤",
+      "pause": "일시정지"
+    },
     "guide": {
       "welcomeTitle": "포커스메이커스에 오신 걸 환영해요",
       "welcomeBody": "어떻게 사용하는지 같이 알아볼까요?",

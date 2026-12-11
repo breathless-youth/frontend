@@ -6,6 +6,7 @@ import {
   canBlink,
   mascotCellFor,
   nextBlinkDelayMs,
+  popOutMascotCell,
   transitionFramesTo,
 } from "../mascotExpression";
 import { BREAK_STATE, distractionState, pauseState } from "../../sessionState";
@@ -44,6 +45,23 @@ describe("mascotCellFor", () => {
       distractionState("AWAY"),
     ];
     expect(states.map(mascotCellFor)).not.toContain(MASCOT_CELL.jump);
+  });
+});
+
+describe("popOutMascotCell", () => {
+  it("집중이면 집중 칸이다", () => {
+    expect(popOutMascotCell(FOCUS)).toBe(MASCOT_CELL.focus);
+  });
+  it.each(["AWAY", "PHONE", "DEVICE", "SLEEP", "SCREEN", "POSTURE"] as const)(
+    "비집중(%s)도 원인과 상관없이 집중 칸이다",
+    (trigger) => {
+      expect(popOutMascotCell(distractionState(trigger))).toBe(MASCOT_CELL.focus);
+    },
+  );
+  it("일시정지와 휴식은 실루엣 칸이다", () => {
+    expect(popOutMascotCell(pauseState("MANUAL"))).toBe(MASCOT_CELL.silhouette);
+    expect(popOutMascotCell(pauseState("BACKGROUND"))).toBe(MASCOT_CELL.silhouette);
+    expect(popOutMascotCell(BREAK_STATE)).toBe(MASCOT_CELL.silhouette);
   });
 });
 

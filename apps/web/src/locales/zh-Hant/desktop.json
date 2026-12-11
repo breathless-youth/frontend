@@ -55,6 +55,14 @@
       "close": "關閉計時器面板"
     },
     "help": "讀書說明",
+    "popOut": {
+      "toggle": "彈出讀書狀態",
+      "expand": "展開",
+      "collapse": "收合",
+      "focus": "專注中",
+      "distract": "自動暫停",
+      "pause": "暫停"
+    },
     "guide": {
       "welcomeTitle": "歡迎來到 FocusMakers",
       "welcomeBody": "一起來看看怎麼使用吧？",
