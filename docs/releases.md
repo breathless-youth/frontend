@@ -147,22 +147,21 @@ base가 `main`인 PR에서만 `ci.yml`의 `version-check` job이 `scripts/check-
 
 ### 정리 티켓 (순서 9)
 
-- 호출이 0인지는 백엔드가 `POST /api/rooms`와 `POST /api/rooms/join` 호출 수로 확인한다.
-- FE는 옛 소셜 홈 `routes/SocialHomePage.tsx`를 삭제한다.
-- FE는 `routes/InviteCodeSharePage.tsx`를 삭제한다.
-- FE는 `routes/InviteCodeJoinPage.tsx`에서 앱 안 숫자 4자리 입력을 삭제한다.
-- FE는 `features/social-room/inviteCode.ts`와 `InviteCodeInput.tsx`를 삭제한다.
-- FE는 `lib/roomApi.ts`의 `createRoom`을 삭제한다.
-- FE는 `LiveRoomKind`에서 `invite`를 뺀다.
-- FE는 `lib/groupRoomCapability.ts`와 `hasGroupRooms()` 분기를 삭제한다.
-- 앱은 `remoteQueryParams.ts`의 `groupRooms` 표시를 삭제한다.
-- 백엔드는 `POST /api/rooms`, `POST /api/rooms/join`, 숫자 4자리 코드를 삭제한다.
-- 옛 흐름을 삭제하면 Meta `invite_shared`를 보내는 곳이 없어지므로, 그때 개인정보처리방침 9절의 "초대 공유 기록"을 빼도 되는지 본다.
+- 2026-12-10에 운영 서버의 11-09부터 12-09까지 `/api/rooms` 호출을 확인했고, 11-30 방 만들기 1건뿐이어서 정리 티켓을 열었다.
+- FE 정리는 BY-1419(#675)로 웹 26.50.0에 실려 2026-12-11 운영에 나갔다.
+- BY-1419는 옛 소셜 홈, 초대코드 공유·참여 화면, `inviteCode.ts`, `InviteCodeInput.tsx`, `roomApi.ts`를 삭제했고, `LiveRoomKind`에는 `group`만 남았다.
+- 브라우저에서 숫자 4자리 초대 링크를 열면 앱으로 열라는 안내(`OpenInAppPage`)만 보인다.
+- `hasGroupRooms()`는 플래너, 설정, 프로필 칩, 브라우저 초대 안내가 아직 쓰므로 유지한다.
+- 앱의 `groupRooms` 표시와 모바일의 숫자 4자리 처리는 유지한다.
+- 백엔드 정리는 BY-1420(backend#280)으로 dev에 머지됐고, 웹 26.50.0 다음 백엔드 운영 릴리즈에 실린다.
+- `rooms.invite_code` 컬럼과 공용 초대코드 분기는 BY-1420 운영 배포 뒤 열린 초대코드 방이 0건일 때 BY-1433에서 정리한다.
+- 웹의 Meta 초대 전환은 BY-1419에서 삭제했으므로, 개인정보처리방침 9절의 "초대 공유 기록"과 모바일 `airbridge.ts`의 `invite_shared` 처리를 따로 정리한다.
 
 ## 기록
 
 | 날짜       | 컴포넌트 | 버전(빌드)  | 커밋      | 채널             | 비고                                                                                                              |
 | ---------- | -------- | ----------- | --------- | ---------------- | ----------------------------------------------------------------------------------------------------------------- |
+| 2026-12-11 | 웹       | 26.50.0     | `0023c9d` | 운영             | 비집중 판정 시간 조정, 초대코드 방 화면 삭제로 소셜 탭은 그룹 탭만 연다 (백엔드 API 삭제 전)                      |
 | 2026-11-26 | 웹       | 26.48.4     | `b2a5be4` | 운영             | 싱글 세션 얼굴 가림을 끈다(화면이 흐려지는 문의), 새 첫 세션 가이드를 이미 본 계정에도 한 번 다시 보인다          |
 | 2026-11-26 | 웹       | 26.48.3     | `f67c5bf` | 운영             | 싱글 세션 v3·첫 세션 가이드·휴식 화면, 화면 응시·자세·하품 감지 (백엔드 v2.23.0)                                  |
 | 2026-11-26 | Android  | 26.48.0(32) | `52b5422` | 제출됨           | 휴식 알림 `SCHEDULE_EXACT_ALARM` 허용 묻기, `restNotify=1`·`cameraPermissionLater=1`                              |
