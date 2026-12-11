@@ -72,7 +72,6 @@ test("Amplitude 사본은 커스텀 이벤트, Meta 전환은 표준 이벤트�
   ab.trackAirbridgeConversion("fb_mobile_complete_registration");
   ab.trackAirbridgeConversion("fb_mobile_tutorial_completion", { fb_success: 1 });
   ab.trackAirbridgeConversion("fb_mobile_achievement_unlocked", { fb_description: "focus_1min" });
-  ab.trackAirbridgeConversion("invite_shared", { method: "copied" });
   // Amplitude 사본에 이미 있는 전환은 다시 보내지 않는다.
   ab.trackAirbridgeConversion("study_session_started", { room_type: "single" });
 
@@ -81,7 +80,6 @@ test("Amplitude 사본은 커스텀 이벤트, Meta 전환은 표준 이벤트�
     ["airbridge.user.signup", {}, {}],
     ["airbridge.completeTutorial", {}, {}],
     ["airbridge.unlockAchievement", { achievementID: "focus_1min" }, {}],
-    ["airbridge.share", { sharedChannel: "copied" }, {}],
   ]);
 });
 

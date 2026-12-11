@@ -149,7 +149,6 @@ const STANDARD_CONVERSIONS: Record<
     "airbridge.unlockAchievement",
     semantic("achievementID", p.fb_description),
   ],
-  invite_shared: (p) => ["airbridge.share", semantic("sharedChannel", p.method)],
 };
 
 /** 광고 전환(`meta-app-event`·가입 완료)을 Airbridge 표준 이벤트로 보낸다. */
