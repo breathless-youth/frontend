@@ -4,7 +4,7 @@
  * 외부 브라우저로 내보내지 않고 앱 안에서 보여 주기로 해서, 오프라인에서도 열리고 글자 크기·다크 모드·스크린리더 설정을 따른다.
  * 법적 원본은 랜딩의 https://focusmakers.app/terms 와 https://focusmakers.app/privacy 이고 이 파일은 그 글자를 그대로 옮긴 사본이다.
  * 랜딩은 판마다 `app/terms/_versions/<시행일>.tsx`, `app/privacy/_versions/<시행일>.tsx`를 두고 시행 시각이 되면 새 판으로 바꾼다.
- * 이 파일은 지금 판의 전문과, 다음 판에서 바뀌는 글자 목록을 두고 `selectLegalEdition`이 랜딩과 같은 시각에 판을 바꾼다.
+ * 이 파일은 지금 판의 전문과, 다음 판들에서 바뀌는 글자 목록을 두고 `selectLegalEdition`이 랜딩과 같은 시각에 판을 바꾼다.
  * 원본이 바뀌면 이 파일도 함께 고쳐야 하고, 그러지 않으면 앱이 옛 약관을 보여 준다.
  * 사본이 낡았는지는 `effectiveDate`(시행일)로 판단하며 랜딩의 시행일이 더 늦으면 낡은 것이다.
  * 법적 문서라 표현 하나가 의미를 바꾸므로 의역·요약·재배열하지 않는다.
@@ -1214,14 +1214,22 @@ export const PRIVACY_POLICY: LegalDocument = {
  *
  * `before`는 조항 제목, 문단, 목록 항목, 표의 값 가운데 하나와 글자 전체가 같아야 한다.
  * `insertAfter`가 없으면 `before`를 `after`로 바꾸고, 있으면 `before` 바로 뒤에 같은 종류로 `after`를 더한다.
+ * `insertBlocks`가 있으면 `before` 문단 바로 뒤에 그 블록들을 차례로 더한다.
  */
-export type LegalEdit = {
-  /** 개정 전 판의 조항 제목 */
-  section: string;
-  before: string;
-  after: string;
-  insertAfter?: true;
-};
+export type LegalEdit =
+  | {
+      /** 개정 전 판의 조항 제목 */
+      section: string;
+      before: string;
+      after: string;
+      insertAfter?: true;
+    }
+  | {
+      /** 개정 전 판의 조항 제목 */
+      section: string;
+      before: string;
+      insertBlocks: LegalBlock[];
+    };
 
 function sectionTexts(section: LegalSection): string[] {
   return [
@@ -1240,6 +1248,11 @@ function sectionTexts(section: LegalSection): string[] {
 }
 
 function reviseBlock(block: LegalBlock, edit: LegalEdit): LegalBlock[] {
+  if ("insertBlocks" in edit) {
+    return block.kind === "paragraph" && block.text === edit.before
+      ? [block, ...edit.insertBlocks]
+      : [block];
+  }
   const replace = (text: string) =>
     text !== edit.before ? [text] : edit.insertAfter ? [text, edit.after] : [edit.after];
   switch (block.kind) {
@@ -1282,8 +1295,16 @@ export function reviseLegalDocument(
     if (hits !== 1) {
       throw new Error(`${edit.section}: 바뀌기 전 글자가 ${hits}번 나온다 (${edit.before})`);
     }
+    // 문단이 아닌 자리에 블록을 끼우면 목록이나 표가 둘로 쪼개지므로 막는다.
+    if (
+      "insertBlocks" in edit &&
+      !section.blocks.some((block) => block.kind === "paragraph" && block.text === edit.before)
+    ) {
+      throw new Error(`${edit.section}: 블록은 문단 뒤에만 더할 수 있다 (${edit.before})`);
+    }
     if (section.heading === edit.before) {
-      if (edit.insertAfter) throw new Error(`${edit.section}: 조항 제목 뒤에는 더할 수 없다`);
+      if ("insertBlocks" in edit || edit.insertAfter)
+        throw new Error(`${edit.section}: 조항 제목 뒤에는 더할 수 없다`);
       sections[index] = { ...section, heading: edit.after };
     } else {
       sections[index] = {
@@ -1294,6 +1315,82 @@ export function reviseLegalDocument(
   }
   return { ...base, effectiveDate, sections };
 }
+
+/** 2026년 12월 18일 시행 개인정보처리방침에서 바뀌는 글자. 원본은 랜딩의 `/privacy/2026-12-18`이다. */
+export const PRIVACY_POLICY_20261218_EDITS: readonly LegalEdit[] = [
+  {
+    section: "1. 수집하는 정보와 수집 방법",
+    before:
+      "앱 최초 실행 시 자동 생성되는 무작위 식별자(UUID). 기기를 구분해 공부 기록을 이어 주는 용도로만 사용하며, 로그인하지 않으면 이용자의 실명이나 연락처와 연결되지 않습니다.",
+    after:
+      "앱 최초 실행 시 또는 웹 브라우저에서 처음 이용할 때 자동 생성되는 무작위 식별자(UUID). 기기나 브라우저를 구분해 공부 기록을 이어 주는 용도로만 사용하며, 로그인하지 않으면 이용자의 실명이나 연락처와 연결되지 않습니다.",
+  },
+  {
+    section: "1. 수집하는 정보와 수집 방법",
+    before:
+      "소셜 로그인은 이용자가 원할 때만 하며, 로그인하지 않아도 기존처럼 기기 식별자로 서비스를 이용할 수 있습니다. 소셜 로그인 계정 정보는 이용자가 로그인할 때 해당 소셜 서비스로부터 받습니다.",
+    insertBlocks: [
+      {
+        kind: "paragraph",
+        text: "웹 브라우저에서 서비스를 이용하면, 로그인하지 않아도 같은 브라우저에서 공부 기록을 이어 주기 위해 아래 두 쿠키를 이용자의 브라우저에 저장합니다. 두 쿠키는 서비스 서버만 읽을 수 있으며 웹 화면의 스크립트나 다른 사이트는 읽을 수 없습니다.",
+      },
+      {
+        kind: "fields",
+        rows: [
+          {
+            label: "기기 식별 쿠키(__Host-device_id)",
+            value:
+              "위 기기 식별자를 담습니다. 접속할 때마다 다시 저장되며 마지막 접속부터 최대 400일 동안 보관됩니다.",
+          },
+          {
+            label: "로그인 유지 쿠키(__Host-refresh_token)",
+            value:
+              "접속 상태를 이어 주는 인증 정보를 담습니다. 마지막으로 갱신한 때부터 최대 30일 동안 보관됩니다.",
+          },
+        ],
+      },
+      {
+        kind: "paragraph",
+        text: "이용자는 브라우저 설정에서 이 쿠키를 거부하거나 삭제할 수 있습니다. 쿠키를 거부하거나 삭제하면 그 브라우저에서 쌓은 공부 기록과 더는 이어지지 않으며, 다음 접속부터 새 이용자로 시작합니다. 쿠키를 삭제해도 서버에 저장된 공부 기록은 지워지지 않으므로, 기록을 지우려면 10번 항목의 방법으로 삭제해 주시기 바랍니다.",
+      },
+    ],
+  },
+  {
+    section: "4. 보유 및 이용 기간",
+    before:
+      "수집한 정보는 서비스 제공 기간 동안 보유하며, 소셜 로그인한 이용자가 앱에서 계정을 삭제하거나 이용자가 아래 연락처로 삭제를 요청하면 지체 없이 파기합니다.",
+    after:
+      "수집한 정보는 서비스 제공 기간 동안 보유하며, 웹 브라우저에서 로그인하지 않고 이용한 이용자가 설정에서 데이터를 삭제하거나, 소셜 로그인한 이용자가 앱에서 계정을 삭제하거나, 이용자가 아래 연락처로 삭제를 요청하면 지체 없이 파기합니다.",
+  },
+  {
+    section: "5. 파기 절차 및 방법",
+    before:
+      "이용자의 삭제 요청: 소셜 로그인한 이용자가 앱의 설정 > 계정 > 계정 삭제에서 계정을 삭제하거나 이용자가 아래 연락처로 삭제를 요청하면, 해당 계정과 기기 식별자에 연결된 공부 기록, 프로필 사진, 소셜 로그인 계정 정보, 문의 내역, 이용 통계 분석 정보, 포인트 기록, 보유한 꾸미기 상품이 서버에서 지체 없이 삭제됩니다. 다만 인앱결제와 환불 기록은 4번 항목에 따라 분리하여 보관합니다. Apple로 로그인한 계정은 Apple에 로그인 권한 해제를 요청하고, 카카오로 로그인한 계정은 카카오와의 연결을 끊습니다.",
+    after:
+      "이용자의 삭제 요청: 웹 브라우저에서 로그인하지 않고 이용한 이용자가 설정에서 데이터를 삭제하거나, 소셜 로그인한 이용자가 앱의 설정 > 계정 > 계정 삭제에서 계정을 삭제하거나, 이용자가 아래 연락처로 삭제를 요청하면, 해당 계정과 기기 식별자에 연결된 공부 기록, 프로필 사진, 소셜 로그인 계정 정보, 문의 내역, 이용 통계 분석 정보, 포인트 기록, 보유한 꾸미기 상품이 서버에서 지체 없이 삭제됩니다. 다만 인앱결제와 환불 기록은 4번 항목에 따라 분리하여 보관합니다. Apple로 로그인한 계정은 Apple에 로그인 권한 해제를 요청하고, 카카오로 로그인한 계정은 카카오와의 연결을 끊습니다.",
+  },
+  {
+    section: "10. 이용자의 권리와 행사 방법",
+    before:
+      "소셜 로그인한 계정은 앱의 설정 > 계정 > 계정 삭제에서 직접 삭제할 수 있으며, 삭제하면 서버에 저장된 공부 기록과 계정에 연결된 정보가 바로 삭제됩니다. Apple로 로그인한 계정은 삭제할 때 Apple 로그인을 한 번 더 요청합니다.",
+    after:
+      "웹 브라우저에서 로그인하지 않고 이용한 경우에는 웹 서비스의 설정에서 데이터 삭제를 눌러, 그 브라우저에 연결된 공부 기록과 정보를 직접 삭제할 수 있습니다. 브라우저 설정에서 쿠키만 삭제하면 기록과의 연결만 끊어지고 서버의 기록은 지워지지 않습니다.",
+    insertAfter: true,
+  },
+  {
+    section: "15. 방침의 변경",
+    before:
+      "변경을 알릴 때에는 변경 전 내용과 변경 후 내용을 비교하여 보여 줍니다. 이전 방침과 각 방침의 적용 기간은 이전 방침 페이지(https://focusmakers.app/privacy/2026-11-14)에서 확인할 수 있습니다.",
+    after:
+      "변경을 알릴 때에는 변경 전 내용과 변경 후 내용을 비교하여 보여 줍니다. 이전 방침과 각 방침의 적용 기간은 이전 방침 페이지(https://focusmakers.app/privacy/2026-11-23)에서 확인할 수 있습니다.",
+  },
+];
+
+export const PRIVACY_POLICY_20261218 = reviseLegalDocument(
+  PRIVACY_POLICY,
+  "2026년 12월 18일",
+  PRIVACY_POLICY_20261218_EDITS,
+);
 
 /** 2026년 12월 24일 시행 이용약관에서 바뀌는 글자. 원본은 랜딩의 `/terms/2026-12-24`다. */
 export const TERMS_OF_SERVICE_20261224_EDITS: readonly LegalEdit[] = [
@@ -1333,7 +1430,7 @@ export const TERMS_OF_SERVICE_20261224_EDITS: readonly LegalEdit[] = [
   },
 ];
 
-/** 2026년 12월 24일 시행 개인정보처리방침에서 바뀌는 글자. 원본은 랜딩의 `/privacy/2026-12-24`다. */
+/** 2026년 12월 24일 시행 개인정보처리방침에서 12월 18일 판과 달라지는 글자. 원본은 랜딩의 `/privacy/2026-12-24`다. */
 export const PRIVACY_POLICY_20261224_EDITS: readonly LegalEdit[] = [
   {
     section: "1. 수집하는 정보와 수집 방법",
@@ -1414,9 +1511,9 @@ export const PRIVACY_POLICY_20261224_EDITS: readonly LegalEdit[] = [
   {
     section: "15. 방침의 변경",
     before:
-      "변경을 알릴 때에는 변경 전 내용과 변경 후 내용을 비교하여 보여 줍니다. 이전 방침과 각 방침의 적용 기간은 이전 방침 페이지(https://focusmakers.app/privacy/2026-11-14)에서 확인할 수 있습니다.",
-    after:
       "변경을 알릴 때에는 변경 전 내용과 변경 후 내용을 비교하여 보여 줍니다. 이전 방침과 각 방침의 적용 기간은 이전 방침 페이지(https://focusmakers.app/privacy/2026-11-23)에서 확인할 수 있습니다.",
+    after:
+      "변경을 알릴 때에는 변경 전 내용과 변경 후 내용을 비교하여 보여 줍니다. 이전 방침과 각 방침의 적용 기간은 이전 방침 페이지(https://focusmakers.app/privacy/2026-12-18)에서 확인할 수 있습니다.",
   },
 ];
 
@@ -1427,18 +1524,23 @@ export const TERMS_OF_SERVICE_20261224 = reviseLegalDocument(
 );
 
 export const PRIVACY_POLICY_20261224 = reviseLegalDocument(
-  PRIVACY_POLICY,
+  PRIVACY_POLICY_20261218,
   "2026년 12월 24일",
   PRIVACY_POLICY_20261224_EDITS,
 );
 
 // 시간대를 빼면 기기 시간대로 읽혀 해외 기기에서는 한국 시간과 다른 시각에 바뀐다.
-const REVISION_EFFECTIVE_AT = "2026-12-24T00:00:00+09:00";
-
 const EDITIONS = {
-  terms: { current: TERMS_OF_SERVICE, revised: TERMS_OF_SERVICE_20261224 },
-  privacy: { current: PRIVACY_POLICY, revised: PRIVACY_POLICY_20261224 },
-} as const;
+  terms: [
+    { effectiveAt: "2026-11-23T00:00:00+09:00", document: TERMS_OF_SERVICE },
+    { effectiveAt: "2026-12-24T00:00:00+09:00", document: TERMS_OF_SERVICE_20261224 },
+  ],
+  privacy: [
+    { effectiveAt: "2026-11-23T00:00:00+09:00", document: PRIVACY_POLICY },
+    { effectiveAt: "2026-12-18T00:00:00+09:00", document: PRIVACY_POLICY_20261218 },
+    { effectiveAt: "2026-12-24T00:00:00+09:00", document: PRIVACY_POLICY_20261224 },
+  ],
+} as const satisfies Record<string, readonly { effectiveAt: string; document: LegalDocument }[]>;
 
 export type LegalDocumentKind = keyof typeof EDITIONS;
 
@@ -1448,15 +1550,18 @@ export type LegalEdition = { document: LegalDocument; upcoming: LegalDocument | 
 /**
  * 지금 보여 줄 판
  *
- * 랜딩의 법적 원본과 같은 시각에 바뀌도록 개정판의 시행 시각을 기준으로 고른다.
- * 시행 전에는 다음 판도 함께 줘서 화면이 바뀌는 내용을 미리 보여 줄 수 있게 한다.
+ * 랜딩의 법적 원본과 같은 시각에 바뀌도록 판마다 시행 시각을 기준으로 고른다.
+ * 다음 판이 남아 있으면 함께 줘서 화면이 바뀌는 내용을 미리 보여 줄 수 있게 한다.
  */
 export function selectLegalEdition(kind: LegalDocumentKind, now = new Date()): LegalEdition {
-  const { current, revised } = EDITIONS[kind];
-  if (now.getTime() >= Date.parse(REVISION_EFFECTIVE_AT)) {
-    return { document: revised, upcoming: null };
-  }
-  return { document: current, upcoming: revised };
+  const editions = EDITIONS[kind];
+  const next = editions.findIndex((edition) => now.getTime() < Date.parse(edition.effectiveAt));
+  // 첫 판 시행 전이라도 보여 줄 판은 있어야 해서 첫 판을 지금 판으로 둔다.
+  const current = next === -1 ? editions.length - 1 : Math.max(next - 1, 0);
+  return {
+    document: editions[current].document,
+    upcoming: editions[current + 1]?.document ?? null,
+  };
 }
 
 /** 화면 상단에 표기할 시행일 문구. 문서마다 따로 쓰지 않도록 한 곳에서 만든다. */
