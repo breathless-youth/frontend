@@ -155,7 +155,8 @@ base가 `main`인 PR에서만 `ci.yml`의 `version-check` job이 `scripts/check-
 - 앱의 `groupRooms` 표시와 모바일의 숫자 4자리 처리는 유지한다.
 - 백엔드 정리는 BY-1420(backend#280)으로 dev에 머지됐고, 웹 26.50.0 다음 백엔드 운영 릴리즈에 실린다.
 - `rooms.invite_code` 컬럼과 공용 초대코드 분기는 BY-1420 운영 배포 뒤 열린 초대코드 방이 0건일 때 BY-1433에서 정리한다.
-- 웹의 Meta 초대 전환은 BY-1419에서 삭제했으므로, 개인정보처리방침 9절의 "초대 공유 기록"과 모바일 `airbridge.ts`의 `invite_shared` 처리를 따로 정리한다.
+- 웹의 Meta 초대 전환은 BY-1419에서 삭제했고, 모바일 `airbridge.ts`의 `invite_shared` 변환은 BY-1435에서 삭제했다.
+- 개인정보처리방침 9절의 "초대 공유 기록"은 BY-1420 운영 배포 뒤 따로 고친다.
 
 ## 기록
 
