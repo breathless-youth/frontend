@@ -1,6 +1,8 @@
 import type { NoticeResponse } from "@focusmakers/types";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import i18n from "@/lib/i18n";
 
 import { NoticeModal } from "../NoticeModal";
 
@@ -82,5 +84,34 @@ describe("NoticeModal", () => {
     setup(full);
     await waitFor(() => expect(screen.getByRole("dialog")).toHaveFocus());
     expect(screen.getByRole("button", { name: "인터뷰 신청하기" })).not.toHaveFocus();
+  });
+});
+
+describe("NoticeModal — 언어별 공지", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("ko");
+  });
+
+  const localized: NoticeResponse = {
+    ...full,
+    title: "@@ko 서버 점검 안내 @@en Server maintenance",
+    badgeText: "@@ko 점검 안내 @@en Maintenance",
+    content: "@@ko\n앱을 쓸 수 없어요.\n@@en\nThe app will be unavailable.",
+  };
+
+  it("사용자 언어의 배지·제목·본문만 그린다", async () => {
+    await i18n.changeLanguage("en");
+    setup(localized);
+    expect(screen.getByRole("dialog", { name: "Server maintenance" })).toBeInTheDocument();
+    expect(screen.getByText("The app will be unavailable.")).toBeInTheDocument();
+    expect(screen.getByText("Maintenance")).toBeInTheDocument();
+    expect(screen.queryByText(/점검 안내|앱을 쓸 수 없어요/)).toBeNull();
+  });
+
+  it("표시 없는 공지는 언어와 상관없이 원문을 그린다", async () => {
+    await i18n.changeLanguage("en");
+    setup(full);
+    expect(screen.getByRole("dialog", { name: full.title })).toBeInTheDocument();
+    expect(screen.getByText("본문")).toBeInTheDocument();
   });
 });
