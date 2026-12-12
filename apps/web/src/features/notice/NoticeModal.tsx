@@ -6,6 +6,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
+import { pickLocaleBlock } from "./localizeNotice";
+
 /**
  * 홈 공지 모달
  *
@@ -25,7 +27,7 @@ export function NoticeModal({
   onNeverAgain: () => void;
   onClose: () => void;
 }) {
-  const { t } = useTranslation(["notice", "common"]);
+  const { t, i18n } = useTranslation(["notice", "common"]);
   const contentRef = useRef<HTMLDivElement>(null);
   return (
     <Dialog open>
@@ -53,14 +55,14 @@ export function NoticeModal({
         )}
         {notice.badgeText !== null && (
           <Badge variant="elevated" className="mt-4">
-            {notice.badgeText}
+            {pickLocaleBlock(notice.badgeText, i18n.language)}
           </Badge>
         )}
         <DialogTitle className="mt-3 text-center break-keep text-[19px] leading-5.75 font-black tracking-[-0.38px] text-foreground">
-          {notice.title}
+          {pickLocaleBlock(notice.title, i18n.language)}
         </DialogTitle>
         <DialogDescription className="mt-2 text-center break-keep text-[14px] leading-5.25 whitespace-pre-line text-muted-foreground">
-          {notice.content}
+          {pickLocaleBlock(notice.content, i18n.language)}
         </DialogDescription>
         {onPrimary !== undefined && notice.buttonText !== null && (
           <Button
